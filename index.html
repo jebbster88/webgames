@@ -21,7 +21,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-main{max-width:640px;margin:0 auto;padding:16px 14px 0}
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(10px,2vw,28px)}
 h1{font-size:34px;line-height:1.05;margin:4px 0 4px;font-weight:800;text-wrap:balance}
 h2{font-size:22px;line-height:1.15;margin:0 0 6px;font-weight:800}
 p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
@@ -48,13 +49,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #4cc9f0;outline-offse
 input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid color-mix(in srgb,var(--muted) 50%,transparent);background:transparent;color:var(--ink);padding:0 10px;width:9.5em}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .big{width:100%;min-height:54px;font-size:18px;margin-top:4px}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
 .hero{background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:18px 10px 22px;margin:12px 0 4px;display:flex;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.3)}
-.hero .mini{width:min(76px,18vw);aspect-ratio:3/4;border-radius:10px;margin:0 -6px;box-shadow:0 6px 12px rgba(0,0,0,.45)}
+.hero .mini{width:min(112px,18vw);aspect-ratio:3/4;border-radius:10px;margin:0 -6px;box-shadow:0 6px 12px rgba(0,0,0,.45)}
 </style>
 <section class="screen setup" id="s-setup">
   <h1>Pairs</h1>
   <p class="muted">Turn over two cards. If they match you keep them and go again. If not, they flip back and it's the next player's turn. Most pairs wins.</p>
   <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="cards">
   <div class="card">
     <div class="field"><span>Players</span><div class="seg" data-k="np"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
     <div id="names"></div>
@@ -63,23 +66,24 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;
     <div class="field col"><span>Cards</span><div class="seg" data-k="size"><button data-v="12">12</button><button data-v="16">16</button><button data-v="20">20</button><button data-v="24">24</button><button data-v="30">30</button><button data-v="36">36</button></div></div>
     <div class="field col"><span>When cards don't match</span><div class="seg" data-k="auto"><button data-v="1">Flip back</button><button data-v="0">Wait for tap</button></div></div>
   </div>
+  </div>
   <button class="big" id="go">Deal</button>
   <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
-  <p class="muted" style="margin-top:10px">Settings are remembered on this phone.</p>
+  <p class="muted" style="margin-top:10px">Settings are remembered on this device.</p>
 </section>
 
 <style>
-.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.play{display:grid;height:100dvh;padding-top:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "scores" "tbl" "status" "dock"}
+.top{grid-area:top;display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
 .top h2{margin:0}
-.scores{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.scores{grid-area:scores;display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.scores[hidden]{display:none}
 .chip{flex:1 1 0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:12px;background:var(--card);border:2px solid transparent;font-size:15px;transition:border-color .2s}
 .chip.on{border-color:var(--pc);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 30%,transparent)}
 .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip b{font-variant-numeric:tabular-nums;font-size:18px}
-.table{background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:10px;box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
-.grid{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:clamp(5px,1.6vw,9px);margin:0 auto;
-  width:min(100%,calc((100dvh - 250px) / var(--r) * var(--c) * .75))}
-.cd{position:relative;aspect-ratio:3/4;padding:0;min-height:0;background:none;border-radius:10px;perspective:700px}
+.table{grid-area:tbl;display:grid;place-items:center;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(var(--c,4),minmax(0,1fr));gap:var(--g,8px);width:100%;padding:var(--pd,10px);border-radius:20px;background:linear-gradient(180deg,var(--board2),var(--board));box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+.cd{position:relative;aspect-ratio:3/4;padding:0;min-height:0;background:none;border-radius:clamp(8px,1.2vw,14px);perspective:700px}
 .cd .in{position:absolute;inset:0;border-radius:inherit;transition:transform .35s ease;transform-style:preserve-3d}
 .cd.up .in,.cd.got .in{transform:rotateY(180deg)}
 .bk,.fc{position:absolute;inset:0;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden}
@@ -93,11 +97,20 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;
 .cd.got .fc::after{content:"";position:absolute;top:6%;right:8%;width:12%;aspect-ratio:1;border-radius:50%;background:var(--oc)}
 .cd.miss .fc{box-shadow:0 3px 0 #0e0b08,inset 0 0 0 3px #e5383b}
 .cd:focus-visible{outline:3px solid #4cc9f0;outline-offset:2px}
-.status{min-height:1.6em;text-align:center;font-weight:600;margin:10px 0 0}
-.dock{padding:4px 0 calc(14px + env(safe-area-inset-bottom))}
+.status{grid-area:status;min-height:1.6em;text-align:center;font-weight:600;margin:10px 0 0}
+.dock{grid-area:dock;padding:4px 0 calc(14px + env(safe-area-inset-bottom))}
+@media (min-width:600px) and (min-aspect-ratio:5/4){
+  .play{padding-block:16px;grid-template-columns:minmax(200px,280px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:clamp(14px,2vw,28px);
+    grid-template-areas:"top tbl" "scores tbl" "status tbl" "dock tbl"}
+  .top{flex-direction:column;align-items:flex-start;gap:2px;margin:0 0 14px}
+  .scores{flex-direction:column;flex-wrap:nowrap}.chip{flex:none;padding:10px 12px}
+  .status{align-self:end;text-align:start;margin:0 0 8px}
+  .dock{flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}.dock button{flex:none}
+}
+@media (min-width:900px){.top h2{font-size:28px}.chip{font-size:17px}.chip b{font-size:22px}.status{font-size:18px}}
 .dock button{font-size:14px;min-height:40px}
 </style>
-<section class="screen" id="s-play" hidden>
+<section class="screen play" id="s-play" hidden>
   <div class="top"><h2 id="turn">Your turn</h2><span class="muted" id="info"></span></div>
   <div class="scores" id="scores"></div>
   <div class="table" id="table"><div class="grid" id="grid"></div></div>
@@ -155,7 +168,6 @@ const F=[
 ['#c9a227','<path d="M10 80 L16 24 L35 50 L50 14 L65 50 L84 24 L90 80Z"/>','gold crown']];
 const face=i=>`<svg viewBox="0 0 100 100" fill="${F[i][0]}" aria-hidden="true">${F[i][1]}</svg>`;
 const PC=['#ffb703','#4cc9f0','#ff5d8f','#8ac926'];
-const DIMS={12:[3,4],16:[4,4],20:[4,5],24:[4,6],30:[5,6],36:[6,6]};
 
 let S={np:2,size:16,auto:1,names:['Player 1','Player 2','Player 3','Player 4']};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pairs-settings')||'{}'))}catch(e){}
@@ -185,6 +197,7 @@ addEventListener('popstate',()=>{
 });
 function show(id){
   for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
   if(id!=='s-setup')guard();
 }
 
@@ -213,12 +226,31 @@ function deal(){
   const n=S.size/2,faces=shuffle([...F.keys()]).slice(0,n);
   G={deck:shuffle([...faces,...faces]),st:[],own:[],open:[],turn:start%S.np,scores:Array(S.np).fill(0),tries:Array(S.np).fill(0),moves:0,found:0,streak:0,over:false,wait:false,t0:0,secs:0};
   G.st=G.deck.map(()=>'down');
-  const [c,r]=DIMS[S.size],g=$('grid');
-  g.style.setProperty('--c',c);g.style.setProperty('--r',r);
+  const g=$('grid');
   g.innerHTML=G.deck.map((f,i)=>`<button class="cd" data-i="${i}"><span class="in"><span class="bk"></span><span class="fc">${face(f)}</span></span></button>`).join('');
   setStatus(S.np>1?`${esc(name(G.turn))} goes first.`:'Find all the pairs in as few goes as you can.');
-  draw();show('s-play');
+  draw();show('s-play');fit();
 }
+/* pick the columns x rows that give the biggest cards in the space available */
+function fit(){
+  if(!G||$('s-play').hidden)return;
+  const t=$('table'),pd=Math.round(Math.max(8,Math.min(20,Math.min(t.clientWidth,t.clientHeight)*.02)));
+  const W=t.clientWidth-2*pd-2,H=t.clientHeight-2*pd-2;
+  if(W<=0||H<=0)return;
+  const n=S.size,g=Math.round(Math.max(5,Math.min(14,Math.min(W,H)*.015)));
+  let best=null;
+  for(let c=2;c<=n/2;c++){
+    if(n%c)continue;const r=n/c;
+    if(Math.max(c,r)/Math.min(c,r)>3)continue;
+    const w=Math.min((W-(c-1)*g)/c,((H-(r-1)*g)/r)*.75);
+    if(!best||w>best.w+.5)best={c,w};
+  }
+  const gr=$('grid');
+  gr.style.setProperty('--c',best.c);gr.style.setProperty('--g',g+'px');
+  gr.style.setProperty('--pd',pd+'px');
+  gr.style.width=Math.floor(best.c*best.w+(best.c-1)*g+2*pd)+'px';
+}
+const fitRO=new ResizeObserver(()=>fit());fitRO.observe($('table'));
 function setStatus(h){$('status').innerHTML=h}
 function draw(){
   const cards=$('grid').children;
