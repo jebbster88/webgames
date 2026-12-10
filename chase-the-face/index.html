@@ -49,6 +49,7 @@ main{max-width:560px;margin:0 auto;padding:16px 14px 0}
   </div>
   <div class="card">
     <div class="field col"><span>Bits in the face</span><div class="seg" data-k="chances"><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div><p class="hint" id="chanceHint"></p></div>
+    <div class="field col"><span>Sound lines</span><div class="seg" data-k="phonics"><button data-v="1">On</button><button data-v="0">Off</button></div><p class="hint">Underlines letters that make one sound together, like <b>sh</b>, <b>ee</b> and <b>igh</b>. A curve joins split sounds, like the a and e in <b>cake</b>. The lines are worked out by simple rules, so a few words may be marked wrongly.</p></div>
     <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
   </div>
   <button class="big" id="go">Start</button>
@@ -100,11 +101,16 @@ main{max-width:560px;margin:0 auto;padding:16px 14px 0}
 .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip b{font-variant-numeric:tabular-nums;font-size:17px}
 .stage{display:grid;place-items:center;min-height:0;position:relative;container-type:size}
-.facewrap{height:min(100cqh,290px);aspect-ratio:1;position:relative;background:var(--stock);border-radius:24px;padding:5%;box-shadow:0 6px 0 var(--deep),0 12px 26px rgba(0,0,0,.3);transform:rotate(-1.5deg)}
+.facewrap{height:min(100cqh,290px);aspect-ratio:1;position:relative;background:var(--stock);border-radius:24px;padding:5%;box-shadow:0 6px 0 var(--deep),0 12px 26px rgba(0,0,0,.3)}
 .facewrap svg{width:100%;height:100%;display:block;overflow:visible}
 .left{position:absolute;right:12px;bottom:8px;font-size:13px;color:#5a6172;font-weight:700}
 .word{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin:6px 0 2px}
 .wd{display:flex;gap:5px}
+/* sound lines: a bar under letters that make one sound, a curve for split sounds */
+.word.ph .wd{padding-bottom:10px}
+.gr,.split{display:flex;gap:5px;position:relative}
+.gr::after{content:"";position:absolute;left:3px;right:3px;bottom:-9px;height:4px;border-radius:2px;background:var(--acc)}
+.split::before{content:"";position:absolute;left:calc(var(--tw,34px) / 2);right:calc(var(--tw,34px) / 2);bottom:-11px;height:9px;border:3px solid var(--acc);border-top:0;border-radius:0 0 12px 12px}
 .tile{width:var(--tw,34px);height:calc(var(--tw,34px) * 1.25);border-radius:8px;background:var(--stock);color:#10131c;display:grid;place-items:center;font-size:calc(var(--tw,34px) * .66);font-weight:800;box-shadow:0 3px 0 var(--deep)}
 .tile.blank{color:transparent}
 .tile.pop{animation:tpop .4s cubic-bezier(.3,1.6,.5,1)}
@@ -167,7 +173,7 @@ const EXTRA=['#4cc9f0','#ff5d8f','#8ac926','#a78bfa'];
 const pc=()=>{const s=SCHEMES.find(x=>x[0]===document.documentElement.dataset.scheme)||SCHEMES[0];return ['var(--acc)',...EXTRA.filter((_,i)=>i!==s[11])].slice(0,2)};
 const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-let S={names:['Player 1','Player 2'],chances:8,score:[0,0],setter:0};
+let S={names:['Player 1','Player 2'],chances:8,score:[0,0],setter:0,phonics:1};
 try{Object.assign(S,JSON.parse(localStorage.getItem('face-settings')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('face-settings',JSON.stringify(S))}catch(e){}};
 let G=null;
@@ -333,6 +339,76 @@ $('wordDone').onclick=wordDone;
 $('wordBack').onclick=toSetup;
 $('handGo').onclick=enterPlay;
 
+/* ---- sound lines (phonics) ----
+   Splits a word into graphemes with simple rules: longest match first, from lists of
+   common trigraphs and digraphs, plus doubled consonants. Then marks split digraphs
+   (a_e, e_e, i_e, o_e, u_e). Rules, not a dictionary, so some words come out wrong. */
+const VOW='AEIOU';
+const TRI=['EIGH','IGH','EAR','AIR','URE','DGE','TCH','EER','ORE','ARE'];
+const DI=['SH','CH','TH','NG','CK','QU','WH','PH','AI','EE','OA','OO','AR','OR','UR','IR','ER','OW','OU','OI','OY','AY','IE','EA','UE','AW','EW','OE','AU','EY','WR','KN','GN','MB'];
+const RCTRL=new Set(['AR','OR','UR','IR','ER','EAR','AIR','EER','URE','ORE','ARE']);
+const NOT_SPLIT=new Set(['HAVE','GIVE','LIVE','LOVE','GLOVE','ABOVE','COME','SOME','DONE','GONE','NONE','ONE','WERE','THERE','WHERE','HERE','MOVE','PROVE','LOSE','WHOSE','MOTHER']);
+/* Longest patterns are claimed first, across the whole word, so a longer grapheme
+   keeps its letters away from shorter ones. IGHT and EIGHT reserve the T, so the
+   th in lighthouse is not taken: l-igh-t-h-ou-s-e. */
+const RESERVE=[['EIGHT',['EIGH','T']],['IGHT',['IGH','T']]];
+function graphemes(w){
+  const used=Array(w.length).fill(false),g=[];
+  const ok=(t,i)=>{
+    const nx=w[i+t.length];
+    if(RCTRL.has(t)&&nx&&(VOW.includes(nx)||nx==='R'||nx==='Y'))return false; /* carry, arrow, very */
+    if((t==='ORE'||t==='ARE')&&i+3!==w.length)return false;
+    if((t==='KN'||t==='WR')&&i!==0)return false;
+    if(t==='GN'&&i!==0&&i+2!==w.length)return false;
+    if(t==='MB'&&i+2!==w.length)return false;
+    if(t==='NG'&&nx&&(VOW.includes(nx)||nx==='Y'))return false; /* orange, penguin (but also singer) */
+    return true;
+  };
+  const free=(i,n)=>{for(let k=i;k<i+n;k++)if(used[k])return false;return true};
+  const take=(i,parts)=>{let k=i;for(const p of parts){g.push([k,k+p.length]);for(let j=k;j<k+p.length;j++)used[j]=true;k+=p.length}};
+  for(const [t,parts] of RESERVE)for(let i=w.indexOf(t);i>=0;i=w.indexOf(t,i+1))if(free(i,t.length))take(i,parts);
+  /* longer lengths first; within one length, the leftmost match wins (dinosaur: au, not ur) */
+  const pats=[...TRI,...DI];
+  for(const L of [4,3,2])for(let i=0;i+L<=w.length;i++){
+    if(!free(i,L))continue;
+    const t=pats.find(x=>x.length===L&&w.startsWith(x,i)&&ok(x,i));
+    if(t)take(i,[t]);
+  }
+  for(let i=0;i+1<w.length;i++)if(w[i]===w[i+1]&&!VOW.includes(w[i])&&w[i]!=='Y'&&free(i,2))take(i,[w[i]+w[i]]);
+  for(let i=0;i<w.length;i++)if(!used[i])take(i,[w[i]]);
+  return g.sort((a,b)=>a[0]-b[0]);
+}
+/* index pairs [vowel, e] for split digraphs like c-a-k-e */
+function splits(w,g){
+  if(NOT_SPLIT.has(w))return [];
+  const out=[],end=/ES$/.test(w)&&w.length>4?w.length-1:w.length; /* cakes, bikes: the e is before a final s */
+  for(let k=0;k+2<g.length;k++){
+    const [a]=g[k],len=x=>g[x][1]-g[x][0];
+    if(len(k)===1&&len(k+1)===1&&len(k+2)===1&&VOW.includes(w[a])&&!VOW.includes(w[a+1])&&!'WXY'.includes(w[a+1])&&w[a+2]==='E'&&a+3===end){
+      if(a>0&&VOW.includes(w[a-1])&&!(w[a-1]==='U'&&w[a-2]==='Q'))continue;
+      out.push([k,k+2]);
+    }
+  }
+  return out;
+}
+/* letters (and any ' or -) of one word, grouped into sound lines when they are on */
+function wordHTML(w,tile){
+  const parts=w.split(/([^A-Z]+)/).filter(Boolean);
+  return parts.map(part=>{
+    if(!/^[A-Z]+$/.test(part))return part.split('').map(tile).join('');
+    if(!S.phonics)return part.split('').map(tile).join('');
+    const g=graphemes(part),sp=splits(part,g);
+    const grp=k=>{const [a,b]=g[k],t=part.slice(a,b).split('').map(tile).join('');return b-a>1?`<span class="gr">${t}</span>`:t};
+    let h='';
+    for(let k=0;k<g.length;k++){
+      const x=sp.find(([s])=>s===k);
+      if(x){let inner='';for(let j=x[0];j<=x[1];j++)inner+=grp(j);h+=`<span class="split">${inner}</span>`;k=x[1]}
+      else h+=grp(k);
+    }
+    return h;
+  }).join('');
+}
+
 /* ---- guessing ---- */
 const lettersOf=()=>new Set(G.word.replace(/[^A-Z]/g,''));
 const solved=()=>[...lettersOf()].every(l=>G.guessed.includes(l));
@@ -349,11 +425,13 @@ function drawPlay(newLetter,newPart){
   $('clueShow').textContent=G.clue?`Clue: ${G.clue}`:'';
   const n=G.word.length,tw=Math.max(22,Math.min(40,Math.floor((Math.min(innerWidth,560)-40)/(Math.min(n,12)+1)-5)));
   $('word').style.setProperty('--tw',tw+'px');
-  $('word').innerHTML=G.word.split(' ').map(w=>`<span class="wd">${w.split('').map(ch=>{
+  const tile=ch=>{
     if(!/[A-Z]/.test(ch))return `<span class="tile">${esc(ch)}</span>`;
     const got=G.guessed.includes(ch),show=got||G.over;
     return `<span class="tile${show?'':' blank'}${got&&ch===newLetter?' pop':''}${G.over&&!got?' lost':''}" aria-label="${show?ch:'blank'}">${show?ch:'_'}</span>`;
-  }).join('')}</span>`).join('');
+  };
+  $('word').classList.toggle('ph',!!S.phonics);
+  $('word').innerHTML=G.word.split(' ').map(w=>`<span class="wd">${wordHTML(w,tile)}</span>`).join('');
   const L=lettersOf();
   for(const b of $('keys').children){
     const l=b.dataset.l,used=G.guessed.includes(l);
