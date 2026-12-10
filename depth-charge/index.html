@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth Charge</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, tactile, family table game (sister to the other games on this site).
+   IDEA: two plastic sea grids with pegs: white for a splash, red for a hit.
+   PICTURE: the grids themselves, with lettered columns and numbered rows; ships as grey hulls.
+   COLOUR and TYPE: dark board plastic sea, cream labels, bright hit and splash pegs; Rubik.
+   LAYOUT: one centred column; the target grid fills the screen, your own fleet small below. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(10px,2vw,28px)}
+/* grids */
+.grid svg{display:block;width:100%;height:100%;overflow:visible;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.lab{font:600 34px Rubik,system-ui,sans-serif;fill:var(--muted)}
+.cellline{stroke:rgba(255,255,255,.09);stroke-width:3}
+.hull{fill:#c3ccd8;stroke:rgba(0,0,0,.35);stroke-width:4}
+.hull.sunk{fill:#5d6573}
+.hull.ghost{fill:#c3ccd8;opacity:.45}
+.hull.bad{fill:#ff6b6b;opacity:.6}
+.hull.sel{stroke:var(--acc);stroke-width:9}
+.port{fill:rgba(0,0,0,.22)}
+.mk.miss .dot{fill:#dbeafe}
+.mk.miss .ring{fill:none;stroke:#dbeafe;stroke-width:4;opacity:0}
+.mk.miss.new .ring{animation:ripple .7s ease-out}
+@keyframes ripple{from{opacity:.9;r:12}to{opacity:0;r:40}}
+.mk.hit .burst{fill:#ff5a3c}
+.mk.hit .core{fill:#ffd166}
+.mk.new{transform-box:fill-box;transform-origin:center}
+.mk.hit.new{animation:boom .45s cubic-bezier(.3,1.7,.5,1)}
+@keyframes boom{from{transform:scale(.2)}}
+.charge{transform-box:fill-box;transform-origin:center;animation:drop .38s ease-in forwards}
+@keyframes drop{from{transform:scale(2.4);opacity:0}60%{opacity:1}to{transform:scale(.9);opacity:1}}
+.aim{fill:none;stroke:var(--acc);stroke-width:8}
+.aimfill{fill:var(--acc);opacity:.18}
+.recent{fill:none;stroke:#ffd166;stroke-width:7;stroke-dasharray:12 8}
+.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;flex:none}
+.prow{justify-content:flex-start;gap:8px}.prow .dot{margin:0 2px 0 0}.prow input{flex:1;width:auto}
+.prow .phoneName{flex:1;display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.prow .phoneName svg{width:20px;height:20px}
+#levelRow[hidden]{display:none}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
+.hero{background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:14px;margin:12px 0 4px;display:flex;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.3)}
+.hero .mb{width:min(260px,66vw);aspect-ratio:1}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Depth Charge</h1>
+  <p class="muted">Hide your ships on your grid. Then take turns to drop depth charges on your opponent's grid, square by square. Sink all their ships first to win!</p>
+  <div class="hero" aria-hidden="true"><div class="mb grid" id="heroGrid"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="cards">
+  <div class="card">
+    <div class="field col"><span>Play against</span><div class="seg" data-k="vs"><button data-v="0">Another person</button><button data-v="1">The phone</button></div></div>
+    <div id="names"></div>
+    <div class="field col" id="levelRow"><span>Phone level</span><div class="seg" data-k="level"><button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button></div></div>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Sea size</span><div class="seg" data-k="size"><button data-v="8">8 × 8 (quick)</button><button data-v="10">10 × 10</button></div><p class="hint" id="fleetHint"></p></div>
+    <div class="field col"><span>After a hit</span><div class="seg" data-k="again"><button data-v="0">Turn ends</button><button data-v="1">Fire again</button></div></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  </div>
+  <button class="big" id="go">Start game</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings and a game in progress are remembered on this device.</p>
+</section>
+
+<style>
+.place{display:grid;height:calc(100dvh - 16px);grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:8px}
+.place h2{margin:0}
+.place .muted{margin:2px 0 0}
+.pgwrap{display:grid;place-items:center;min-height:0;container-type:size}
+.pgrid{width:min(100cqw,100cqh);aspect-ratio:1}
+.ships{display:flex;flex-wrap:wrap;gap:6px}
+.ships button{min-height:40px;padding:0 10px;font-size:14px;background:var(--card);color:var(--ink);border:2px solid transparent;display:flex;align-items:center;gap:8px}
+.ships button .bar{display:inline-flex;gap:2px}
+.ships button .bar i{width:9px;height:12px;border-radius:2px;background:#c3ccd8}
+.ships button.on{border-color:var(--acc)}
+.ships button.done{opacity:.55}
+.ships button.done .bar i{background:var(--acc)}
+.place .row-btns{margin:0}
+.place .big{margin:0 0 calc(10px + env(safe-area-inset-bottom))}
+</style>
+<section class="screen place" id="s-place" hidden>
+  <div><h2 id="placeTitle">Place your ships</h2><p class="muted" id="placeSub">Tap a ship, then tap the grid. Tap a ship on the grid to move it.</p></div>
+  <div class="pgwrap"><div class="pgrid grid" id="placeGrid"></div></div>
+  <div class="ships" id="shipList"></div>
+  <div class="row-btns"><button class="ghost" id="rotate">Turn ship</button><button class="ghost" id="shuffle">Shuffle</button></div>
+  <button class="big" id="placeDone" disabled>Hide my ships</button>
+</section>
+
+<style>
+.cover{text-align:center;padding-top:14dvh}
+.cover svg{width:110px;height:110px;margin:0 auto 12px;display:block}
+.cover .note{background:var(--card);border-radius:14px;padding:12px 14px;margin:14px 0;text-align:left}
+.cover .note[hidden]{display:none}
+</style>
+<section class="screen setup cover" id="s-cover" hidden>
+  <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" style="fill:var(--card)"/><path d="M-26 6h52l-8 16h-36z" fill="#c3ccd8"/><rect x="-6" y="-26" width="8" height="32" rx="3" fill="#c3ccd8"/><rect x="-6" y="-30" width="22" height="9" rx="4" fill="#c3ccd8"/><path d="M-40 30q10 -6 20 0t20 0t20 0t20 0" fill="none" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/></svg>
+  <h1 id="coverTitle">Pass the phone</h1>
+  <p class="muted" id="coverSub"></p>
+  <button class="big" id="coverGo">Start turn</button>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:12px;grid-template-rows:auto auto minmax(0,1fr) auto;gap:6px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.top h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .muted{white-space:nowrap}
+.fleet{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted)}
+.fleet .sh{display:inline-flex;gap:2px}
+.fleet .sh i{width:10px;height:10px;border-radius:2px;background:#c3ccd8}
+.fleet .sh.sunk i{background:#ff5a3c;opacity:.6}
+.tgwrap{display:grid;place-items:start center;min-height:0;container-type:size}
+.tgrid{width:min(100cqw,100cqh);aspect-ratio:1;cursor:crosshair}
+.tgrid.locked{cursor:default}
+.panel{display:grid;grid-template-columns:clamp(120px,50vw,240px) minmax(0,1fr);gap:12px;align-items:end;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.mine{aspect-ratio:1}
+.mine-label{font-size:12px;color:var(--muted);text-align:center;margin-top:2px}
+.side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.status{font-weight:600;min-height:3.9em;text-wrap:balance;margin:0}
+.side .big{margin:0;min-height:52px;font-size:17px;padding:0 10px}
+.side .row-btns{margin:0}
+.side .row-btns button{font-size:13px;min-height:40px;padding:0 6px}
+@media (min-width:640px) and (min-aspect-ratio:5/4){
+  .play{grid-template-columns:minmax(0,1fr) minmax(240px,320px);grid-template-rows:auto auto minmax(0,1fr);column-gap:24px;padding-block:16px}
+  .top{grid-column:1/-1}.fleet{grid-column:1/-1}
+  .panel{grid-template-columns:1fr;align-content:end;align-items:stretch}
+  .tgwrap{grid-row:3;place-items:center}
+}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><h2 id="turn">Your turn</h2><span class="muted" id="info"></span></div>
+  <div class="fleet" id="fleet"></div>
+  <div class="tgwrap"><div class="tgrid grid" id="target" tabindex="0" role="application" aria-label="Your opponent's sea. Tap a square to aim, then press Fire."></div></div>
+  <div class="panel">
+    <div><div class="mine grid" id="mine"></div><div class="mine-label" id="mineLabel">Your ships</div></div>
+    <div class="side">
+      <p class="status" id="status" aria-live="polite"></p>
+      <button class="big" id="fire" disabled>Fire</button>
+      <div class="row-btns"><button class="ghost" id="restart">New game</button><button class="ghost" id="menu">Settings</button></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">The game in progress will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const wait=ms=>new Promise(r=>setTimeout(r,reduce.matches?Math.min(ms,60):ms));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const EXTRA=['#4cc9f0','#ff5d8f','#8ac926','#a78bfa'];
+const pc=()=>{const s=SCHEMES.find(x=>x[0]===document.documentElement.dataset.scheme)||SCHEMES[0];return ['var(--acc)',...EXTRA.filter((_,i)=>i!==s[11])].slice(0,2)};
+const ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="11" y="1" width="2" height="4"/><rect x="4" y="5" width="16" height="12" rx="3"/><circle cx="9" cy="11" r="1.8" style="fill:var(--card)"/><circle cx="15" cy="11" r="1.8" style="fill:var(--card)"/><rect x="7" y="18" width="10" height="5" rx="1.5"/><rect x="1" y="9" width="2" height="5" rx="1"/><rect x="21" y="9" width="2" height="5" rx="1"/></svg>';
+const LEVELS=['Easy','Medium','Hard'];
+const FLEETS={10:[['Aircraft carrier',5],['Battleship',4],['Cruiser',3],['Submarine',3],['Destroyer',2]],
+              8:[['Battleship',4],['Cruiser',3],['Submarine',3],['Destroyer',2]]};
+const ref=(r,c)=>'ABCDEFGHIJ'[c]+(r+1);
+
+let S={vs:1,level:1,names:['Player 1','Player 2'],size:10,again:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem('depth-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('depth-settings',JSON.stringify(S))}catch(e){}};
+let G=null,busy=false,phoneT=null,seqN=0,aim=null,P=null,seen=[];
+const saveGame=()=>{try{if(G&&G.phase!=='over')localStorage.setItem('depth-game',JSON.stringify(G));else localStorage.removeItem('depth-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('depth-game')||'null');return g&&g.b&&g.phase!=='over'?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function stopPhone(){clearTimeout(phoneT);phoneT=null;seqN++;busy=false}
+function toSetup(){
+  stopPhone();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if($('s-setup').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+
+/* ---- boards: ships [{name,len,cells:[[r,c]]}] and shots received [[r,c,hit]] ---- */
+const shipAt=(b,r,c)=>b.ships.findIndex(s=>s.cells.some(([y,x])=>y===r&&x===c));
+const shotAt=(b,r,c)=>b.shots.find(([y,x])=>y===r&&x===c);
+const isSunk=(b,k)=>b.ships[k].cells.every(([y,x])=>shotAt(b,y,x));
+const allSunk=b=>b.ships.every((_,k)=>isSunk(b,k));
+const cellsFor=(r,c,len,dir)=>Array.from({length:len},(_,i)=>dir?[r+i,c]:[r,c+i]);
+function randomFleet(n,fleet){
+  for(let tries=0;tries<500;tries++){
+    const ships=[],taken=new Set(),near=new Set();let ok=true;
+    for(const [name,len] of fleet){
+      let placed=false;
+      for(let t=0;t<300&&!placed;t++){
+        const dir=Math.random()<.5?1:0,r=Math.floor(Math.random()*(dir?n-len+1:n)),c=Math.floor(Math.random()*(dir?n:n-len+1));
+        const cells=cellsFor(r,c,len,dir);
+        if(cells.some(([y,x])=>taken.has(y*n+x)||(tries<400&&near.has(y*n+x))))continue;
+        for(const [y,x] of cells){taken.add(y*n+x);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)near.add((y+dy)*n+x+dx)}
+        ships.push({name,len,cells});placed=true;
+      }
+      if(!placed){ok=false;break}
+    }
+    if(ok)return ships;
+  }
+}
+
+/* ---- drawing a grid ---- */
+function gridSVG(n,id,labels=true){
+  const pad=labels?52:8,W=n*100;
+  let lines='',labs='';
+  for(let i=1;i<n;i++)lines+=`<line class="cellline" x1="${i*100}" y1="0" x2="${i*100}" y2="${W}"/><line class="cellline" x1="0" y1="${i*100}" x2="${W}" y2="${i*100}"/>`;
+  if(labels)for(let i=0;i<n;i++)labs+=`<text class="lab" x="${i*100+50}" y="-16" text-anchor="middle">${'ABCDEFGHIJ'[i]}</text><text class="lab" x="-18" y="${i*100+62}" text-anchor="end">${i+1}</text>`;
+  return `<svg viewBox="${-pad} ${-pad} ${W+pad+8} ${W+pad+8}" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="${id}G" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--board2)"/><stop offset="1" style="stop-color:var(--board)"/></linearGradient></defs>
+<rect x="0" y="0" width="${W}" height="${W}" rx="18" fill="url(#${id}G)"/>${lines}${labs}
+<g id="${id}s"></g><g id="${id}m"></g><g id="${id}a"></g></svg>`;
+}
+function hullSVG(ship,cls=''){
+  const ys=ship.cells.map(c=>c[0]),xs=ship.cells.map(c=>c[1]);
+  const y0=Math.min(...ys),x0=Math.min(...xs),y1=Math.max(...ys),x1=Math.max(...xs);
+  let ports='';for(const [y,x] of ship.cells)ports+=`<circle class="port" cx="${x*100+50}" cy="${y*100+50}" r="9"/>`;
+  return `<g><rect class="hull ${cls}" x="${x0*100+13}" y="${y0*100+13}" width="${(x1-x0+1)*100-26}" height="${(y1-y0+1)*100-26}" rx="37"/>${ports}</g>`;
+}
+const STAR=(()=>{let p=[];for(let i=0;i<16;i++){const a=Math.PI*i/8,r=i%2?17:38;p.push((Math.cos(a)*r).toFixed(1)+','+(Math.sin(a)*r).toFixed(1))}return p.join(' ')})();
+const markSVG=(r,c,hit,cls='')=>{const x=c*100+50,y=r*100+50;return hit
+  ?`<g transform="translate(${x} ${y})"><g class="mk hit ${cls}"><polygon class="burst" points="${STAR}"/><circle class="core" r="14"/></g></g>`
+  :`<g transform="translate(${x} ${y})"><g class="mk miss ${cls}"><circle class="ring" r="12"/><circle class="dot" r="12"/></g></g>`};
+function drawBoard(id,b,{showShips,newShot,recent,aimAt,reveal}={}){
+  const n=G.n;
+  $(id+'s').innerHTML=b.ships.map((s,k)=>{
+    const sunk=isSunk(b,k);
+    if(showShips)return hullSVG(s,sunk?'sunk':'');
+    if(sunk)return hullSVG(s,'sunk');
+    if(reveal)return hullSVG(s,'ghost');
+    return '';
+  }).join('');
+  $(id+'m').innerHTML=b.shots.map(([r,c,h])=>markSVG(r,c,h,newShot&&newShot[0]===r&&newShot[1]===c?'new':'')).join('')+
+    (recent||[]).map(([r,c])=>`<rect class="recent" x="${c*100+6}" y="${r*100+6}" width="88" height="88" rx="14"/>`).join('');
+  $(id+'a').innerHTML=aimAt?`<rect class="aimfill" x="${aimAt[1]*100}" y="${aimAt[0]*100}" width="100" height="100" rx="10"/><g class="aim" transform="translate(${aimAt[1]*100+50} ${aimAt[0]*100+50})"><circle r="34"/><path d="M-50 0h28M22 0h28M0 -50v28M0 22v28"/></g>`:'';
+  void n;
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  const cols=pc();
+  $('names').innerHTML=`<div class="field prow"><span class="dot" style="background:${cols[0]}"></span><input type="text" data-i="0" maxlength="14" autocomplete="off" aria-label="Player 1 name" value="${esc(S.names[0])}"></div>`+
+    (S.vs?`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><span class="phoneName">Phone ${ICON}</span></div>`
+         :`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><input type="text" data-i="1" maxlength="14" autocomplete="off" aria-label="Player 2 name" value="${esc(S.names[1])}"></div>`);
+  $('levelRow').hidden=!S.vs;
+  $('fleetHint').textContent='Ships: '+FLEETS[S.size].map(([n,l])=>`${n} (${l})`).join(', ')+'.';
+  /* hero: a small sea with a ship, hits and splashes */
+  const saveG=G;G={n:6};
+  $('heroGrid').innerHTML=gridSVG(6,'h');
+  const hb={ships:[{name:'',len:3,cells:[[1,1],[1,2],[1,3]]},{name:'',len:2,cells:[[3,4],[4,4]]}],shots:[[1,1,1],[1,2,1],[1,3,1],[3,4,1],[0,4,0],[2,0,0],[4,1,0],[5,3,0],[2,4,0]]};
+  drawBoard('h',hb,{aimAt:[4,4]});G=saveG;
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`${g.p[0].name} against ${g.p[1].name}${g.p[1].kind?' ('+LEVELS[g.level]+')':''} on the ${g.n} × ${g.n} sea.`;
+}
+for(const seg of document.querySelectorAll('.seg[data-k]'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;save();drawSetup();
+};
+$('names').oninput=e=>{const i=+e.target.dataset.i;S.names[i]=e.target.value.trim()||'Player '+(i+1);save()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved game will be lost.','New game',newMatch);else newMatch()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;resume()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- game flow ----
+   phase 'place0' / 'place1': players hide their ships; 'play': taking turns; 'over'.
+   G.b[i] is player i's own sea: their ships, and the shots fired at them. */
+const name=i=>G.p[i].name;
+const phone=i=>G.p[i].kind===1;
+function newMatch(){
+  stopPhone();$('end').hidden=true;
+  G={p:[{name:S.names[0]||'Player 1',kind:0},S.vs?{name:'Phone',kind:1}:{name:S.names[1]||'Player 2',kind:0}],
+     level:S.level,n:S.size,again:S.again,first:0,wins:[0,0]};
+  newGame();
+}
+function newGame(){
+  stopPhone();$('end').hidden=true;
+  Object.assign(G,{b:[{ships:[],shots:[]},{ships:[],shots:[]}],turn:G.first,phase:'place0',ended:false,recent:[],st:[{shots:0,hits:0},{shots:0,hits:0}],winner:-1});
+  placeFor(0,true);
+}
+function resume(){
+  if(G.phase==='place0'||G.phase==='place1'){const i=G.phase==='place0'?0:1;G.b[i].ships=[];placeFor(i,true)}
+  else if(phone(1-G.turn)||G.p[1].kind)startTurn();
+  else cover(`${name(G.turn)}'s turn`,`Pass the phone to ${name(G.turn)}. Don't peek at the other player's ships!`,'Start turn',startTurn);
+}
+function cover(title,sub,btn,go){
+  stopPhone();
+  $('coverTitle').textContent=title;$('coverSub').textContent=sub;$('coverGo').textContent=btn;
+  $('coverGo').onclick=go;show('s-cover');setTimeout(()=>$('coverGo').focus(),50);
+}
+
+/* ---- placing ships ---- */
+function placeFor(i,coverFirst){
+  if(phone(i)){G.b[i].ships=randomFleet(G.n,FLEETS[G.n]);return placed(i)}
+  const go=()=>{
+    P={i,ships:FLEETS[G.n].map(([name,len])=>({name,len,cells:null})),sel:0,dir:0,hover:null};
+    $('placeTitle').textContent=G.p[1].kind?'Place your ships':`${name(i)}, place your ships`;
+    $('placeGrid').innerHTML=gridSVG(G.n,'p');drawPlace();show('s-place');saveGame();
+  };
+  if(coverFirst&&!G.p[1].kind&&i===1)cover(`${name(1)}'s ships`,`Pass the phone to ${name(1)} to hide their ships. ${name(0)}, no peeking!`,`I'm ${name(1)}`,go);
+  else if(coverFirst&&!G.p[1].kind&&i===0)cover(`${name(0)}'s ships`,`Pass the phone to ${name(0)} to hide their ships. ${name(1)}, no peeking!`,`I'm ${name(0)}`,go);
+  else go();
+}
+function drawPlace(){
+  const ships=P.ships.filter(s=>s.cells);
+  let h=ships.map(s=>hullSVG(s,P.ships.indexOf(s)===P.sel?'sel':'')).join('');
+  if(P.sel!==null&&P.hover){const c=fitCells(P.hover[0],P.hover[1],P.ships[P.sel].len,P.dir);h+=hullSVG({cells:c},clash(c)?'bad':'ghost')}
+  $('ps').innerHTML=h;$('pm').innerHTML='';$('pa').innerHTML='';
+  $('shipList').innerHTML=P.ships.map((s,k)=>`<button data-k="${k}" class="${k===P.sel?'on':''} ${s.cells?'done':''}" aria-pressed="${k===P.sel}">${esc(s.name)}<span class="bar">${'<i></i>'.repeat(s.len)}</span></button>`).join('');
+  $('rotate').textContent=P.dir?'Turn ship: down ↕':'Turn ship: across ↔';
+  $('placeDone').disabled=P.ships.some(s=>!s.cells);
+  $('placeSub').textContent=P.sel!==null?`Tap the grid to place the ${P.ships[P.sel].name} (${P.ships[P.sel].len} squares). Tap a ship on the grid to move it.`:'All ships placed. Tap a ship to move it, or press Hide my ships.';
+}
+const fitCells=(r,c,len,dir)=>{if(dir)r=Math.min(r,G.n-len);else c=Math.min(c,G.n-len);return cellsFor(r,c,len,dir)};
+const clash=cells=>P.ships.some((s,k)=>k!==P.sel&&s.cells&&s.cells.some(([y,x])=>cells.some(([a,b])=>a===y&&b===x)));
+function cellAt(el,e){
+  const svg=el.querySelector('svg');if(!svg)return null;const m=svg.getScreenCTM();if(!m)return null;
+  const x=(e.clientX-m.e)/m.a,y=(e.clientY-m.f)/m.d,c=Math.floor(x/100),r=Math.floor(y/100);
+  return r>=0&&c>=0&&r<G.n&&c<G.n?[r,c]:null;
+}
+$('placeGrid').addEventListener('click',e=>{
+  const at=cellAt($('placeGrid'),e);if(!at||!P)return;
+  const k=P.ships.findIndex(s=>s.cells&&s.cells.some(([y,x])=>y===at[0]&&x===at[1]));
+  if(k>=0&&k!==P.sel){P.sel=k;P.dir=P.ships[k].cells[0][0]!==P.ships[k].cells[P.ships[k].len-1][0]?1:0;P.ships[k].cells=null;P.hover=at;drawPlace();return}
+  if(P.sel===null)return;
+  const cells=fitCells(at[0],at[1],P.ships[P.sel].len,P.dir);
+  if(clash(cells)){$('placeGrid').classList.remove('shake');void $('placeGrid').offsetWidth;$('placeGrid').classList.add('shake');return}
+  P.ships[P.sel].cells=cells;
+  const next=P.ships.findIndex(s=>!s.cells);P.sel=next>=0?next:null;P.hover=null;drawPlace();
+});
+$('placeGrid').addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||!P)return;const at=cellAt($('placeGrid'),e);if(String(at)!==String(P.hover)){P.hover=at;drawPlace()}});
+$('shipList').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;
+  if(P.ships[k].cells){P.dir=P.ships[k].cells[0][0]!==P.ships[k].cells[P.ships[k].len-1][0]?1:0;P.ships[k].cells=null}
+  P.sel=k;drawPlace();
+};
+$('rotate').onclick=()=>{P.dir=1-P.dir;drawPlace()};
+$('shuffle').onclick=()=>{const f=randomFleet(G.n,FLEETS[G.n]);P.ships.forEach((s,k)=>s.cells=f[k].cells);P.sel=null;drawPlace()};
+$('placeDone').onclick=()=>{if(P.ships.some(s=>!s.cells))return;G.b[P.i].ships=P.ships.map(s=>({name:s.name,len:s.len,cells:s.cells}));const i=P.i;P=null;placed(i)};
+function placed(i){
+  if(i===0){G.phase='place1';saveGame();placeFor(1,true);return}
+  G.phase='play';G.turn=G.first;G.ended=false;G.recent=[];saveGame();
+  if(G.p[1].kind)startTurn();
+  else cover(`${name(G.turn)} goes first`,`Pass the phone to ${name(G.turn)}.`,'Start turn',startTurn);
+}
+
+/* ---- a turn ---- */
+const me=()=>G.p[1].kind?0:G.turn;   /* whose ships are shown small: the person holding the phone */
+function startTurn(){
+  aim=null;G.ended=false;show('s-play');
+  const i=me(),o=1-i;
+  $('target').innerHTML=gridSVG(G.n,'t');$('mine').innerHTML=gridSVG(G.n,'o',false);
+  $('mineLabel').textContent=G.p[1].kind?'Your ships':`${name(i)}'s ships`;
+  /* tell the player what their opponent did since they last looked */
+  let msg='';seen=[];
+  if(G.recent.length&&G.recentBy===o){msg=summary(o,G.recent)+' ';seen=G.recent.slice()}
+  if(G.turn===i)msg+=G.recent.length?'Your turn. Tap a square to aim.':`Tap a square on ${G.p[1].kind?"the phone's":esc(name(o))+"'s"} sea to aim, then press Fire.`;
+  setStatus(msg);
+  if(!G.p[1].kind)G.recent=[];
+  draw();saveGame();queuePhone();
+}
+function summary(by,shots){
+  const b=G.b[1-by],who=G.p[by].kind?'The phone':esc(name(by));
+  const parts=shots.map(([r,c,h,sunk])=>`${ref(r,c)}${h?(sunk?` (sank your ${sunk}!)`:' (hit)'):' (splash)'}`);
+  void b;
+  return shots.length===1?`${who} fired at ${parts[0]}.`:`${who} fired ${shots.length} times: ${parts.join(', ')}.`;
+}
+function setStatus(h){$('status').innerHTML=h}
+function draw(newShot,newOwn){
+  const i=me(),o=1-i,cols=pc();
+  const over=G.phase==='over';
+  $('turn').textContent=over?`${name(G.winner)} wins!`:G.turn===i?(G.p[1].kind?'Your turn':`${name(i)}'s turn`):'Phone is aiming…';
+  $('turn').style.color=over?'':`${cols[G.turn]}`;
+  $('info').textContent=`${G.n} × ${G.n}`+(G.p[1].kind?` · ${LEVELS[G.level]}`:'');
+  $('fleet').innerHTML=`<span>${G.p[1].kind&&o===1?"Phone's":esc(name(o))+"'s"} fleet:</span>`+G.b[o].ships.map((s,k)=>`<span class="sh${isSunk(G.b[o],k)?' sunk':''}" title="${esc(s.name)}" aria-label="${esc(s.name)}${isSunk(G.b[o],k)?', sunk':''}">${'<i></i>'.repeat(s.len)}</span>`).join('');
+  drawBoard('t',G.b[o],{newShot,aimAt:G.turn===i&&!G.ended&&!over?aim:null,reveal:over});
+  drawBoard('o',G.b[i],{showShips:true,newShot:newOwn,recent:G.p[1].kind?(G.recentBy===o?G.recent:[]):seen});
+  const myTurn=G.turn===i&&!over;
+  $('target').classList.toggle('locked',!myTurn||G.ended||busy);
+  const f=$('fire');
+  if(over){f.textContent='Game over';f.disabled=true}
+  else if(G.ended&&!G.p[1].kind){f.textContent='End turn';f.disabled=busy}
+  else if(!myTurn){f.textContent='Phone’s turn';f.disabled=true}
+  else{f.textContent=aim?`Fire at ${ref(aim[0],aim[1])}`:'Fire';f.disabled=!aim||busy}
+}
+$('target').addEventListener('click',e=>{
+  if(!G||G.phase!=='play'||busy||G.ended||G.turn!==me())return;
+  const at=cellAt($('target'),e);if(!at)return;
+  if(shotAt(G.b[1-me()],at[0],at[1])){setStatus(`You already fired at ${ref(at[0],at[1])}. Pick another square.`);return}
+  if(aim&&aim[0]===at[0]&&aim[1]===at[1])return fire(me(),at);  /* tap the same square again to fire */
+  aim=at;draw();
+});
+$('target').addEventListener('keydown',e=>{
+  if(!G||G.phase!=='play'||busy||G.ended||G.turn!==me())return;
+  const d={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+  if(d){e.preventDefault();aim=aim||[0,0];aim=[Math.max(0,Math.min(G.n-1,aim[0]+d[0])),Math.max(0,Math.min(G.n-1,aim[1]+d[1]))];draw()}
+  else if((e.key==='Enter'||e.key===' ')&&aim){e.preventDefault();if(!shotAt(G.b[1-me()],aim[0],aim[1]))fire(me(),aim)}
+});
+$('fire').onclick=()=>{
+  if(G.phase!=='play'||busy)return;
+  if(G.ended&&!G.p[1].kind){endTurn();return}
+  if(aim&&G.turn===me())fire(me(),aim);
+};
+async function fire(i,[r,c]){
+  if(busy||G.phase!=='play'||G.turn!==i)return;
+  const o=1-i,b=G.b[o],seq=seqN;
+  if(shotAt(b,r,c))return;
+  busy=true;aim=null;draw();
+  const own=G.p[1].kind&&i===1;   /* the phone firing at you: show it on your small grid */
+  const gid=own?'o':'t';
+  $(gid+'a').innerHTML=`<g transform="translate(${c*100+50} ${r*100+50})"><g class="charge"><circle r="24" style="fill:var(--hole)" stroke="#c3ccd8" stroke-width="6"/><rect x="-16" y="-5" width="32" height="10" rx="4" fill="#c3ccd8"/></g></g>`;
+  await wait(400);
+  if(seq!==seqN)return;
+  const k=shipAt(b,r,c),hit=k>=0;
+  b.shots.push([r,c,hit?1:0]);G.st[i].shots++;if(hit)G.st[i].hits++;
+  const sunk=hit&&isSunk(b,k)?b.ships[k].name:null;
+  if(G.recentBy!==i){G.recent=[];G.recentBy=i}
+  G.recent.push([r,c,hit?1:0,sunk]);
+  $(gid+'a').innerHTML='';
+  const who=own?'The phone':G.p[1].kind?'You':esc(name(i));
+  let msg=`${who} fired at ${ref(r,c)}. `+(hit?(sunk?`Sunk! ${own?'It':'That'} sank ${own?'your':G.p[1].kind?"the phone's":'the'} ${sunk}!`:'Hit!'):'Splash! A miss.');
+  try{if(hit&&navigator.vibrate)navigator.vibrate(sunk?[60,50,90]:50)}catch(e){}
+  if(allSunk(b)){
+    G.phase='over';G.winner=i;G.wins[i]++;busy=false;
+    setStatus(msg+` ${own?'The phone sank':who==='You'?'You sank':who+' sank'} every ship!`);
+    draw(own?null:[r,c],own?[r,c]:null);saveGame();finish();return;
+  }
+  const again=G.again&&hit;
+  if(G.p[1].kind){
+    if(i===0){
+      if(again)msg+=' Fire again!';
+      else{G.turn=1;msg+=' The phone is aiming…'}
+    }else{
+      if(again)msg+=' It fires again…';
+      else{G.turn=0;msg+=' Your turn.'}
+    }
+  }else{
+    if(again)msg+=' Fire again!';
+    else{G.ended=true;msg+=` Press End turn, then pass the phone to ${esc(name(o))}.`}
+  }
+  busy=false;setStatus(msg);draw(own?null:[r,c],own?[r,c]:null);saveGame();
+  if(seq===seqN)queuePhone();
+}
+function endTurn(){
+  G.ended=false;G.turn=1-G.turn;aim=null;saveGame();
+  cover(`${name(G.turn)}'s turn`,`Pass the phone to ${name(G.turn)}. Don't peek at the other player's ships!`,'Start turn',startTurn);
+}
+
+/* ---- the phone's player ---- */
+function queuePhone(){
+  clearTimeout(phoneT);
+  if(!G||G.phase!=='play'||!phone(G.turn)||busy||$('s-play').hidden)return;
+  const seq=seqN;
+  phoneT=setTimeout(()=>{if(seq===seqN&&G.phase==='play'&&phone(G.turn))fire(G.turn,think(G.b[1-G.turn],G.level))},900);
+}
+function think(b,lv){
+  const n=G.n,shot=(r,c)=>!!shotAt(b,r,c),inb=(r,c)=>r>=0&&c>=0&&r<n&&c<n;
+  const sunkCells=new Set();b.ships.forEach((s,k)=>{if(isSunk(b,k))s.cells.forEach(([r,c])=>sunkCells.add(r*n+c))});
+  const open=[];for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(!shot(r,c))open.push([r,c]);
+  const hits=b.shots.filter(([r,c,h])=>h&&!sunkCells.has(r*n+c)).map(([r,c])=>[r,c]);
+  const nbrs=([r,c])=>[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([y,x])=>inb(y,x)&&!shot(y,x));
+  if(lv===0){
+    if(hits.length&&Math.random()<.5){const nb=nbrs(pick(hits));if(nb.length)return pick(nb)}
+    return pick(open);
+  }
+  if(lv===1){
+    if(hits.length){
+      /* two or more hits in a line: try the ends of the line first */
+      const line=[];
+      for(const h of hits)for(const [dy,dx] of [[0,1],[1,0]])if(hits.some(([y,x])=>y===h[0]+dy&&x===h[1]+dx)){
+        let [y,x]=h;while(hits.some(([a,b2])=>a===y-dy&&b2===x-dx)){y-=dy;x-=dx}
+        if(inb(y-dy,x-dx)&&!shot(y-dy,x-dx))line.push([y-dy,x-dx]);
+        let [y2,x2]=h;while(hits.some(([a,b2])=>a===y2+dy&&b2===x2+dx)){y2+=dy;x2+=dx}
+        if(inb(y2+dy,x2+dx)&&!shot(y2+dy,x2+dx))line.push([y2+dy,x2+dx]);
+      }
+      if(line.length)return pick(line);
+      const nb=hits.flatMap(nbrs);if(nb.length)return pick(nb);
+    }
+    const even=open.filter(([r,c])=>(r+c)%2===0);
+    return pick(even.length?even:open);
+  }
+  /* hard: count every way the ships still afloat could lie, and fire where most of them overlap */
+  const left=b.ships.filter((_,k)=>!isSunk(b,k)).map(s=>s.len);
+  const blocked=(r,c)=>{const s=shotAt(b,r,c);return s&&(!s[2]||sunkCells.has(r*n+c))};
+  const isHit=(r,c)=>hits.some(([y,x])=>y===r&&x===c);
+  const score=new Map();let best=-1,bestCells=[];
+  for(const len of left)for(const dir of [0,1])for(let r=0;r<(dir?n-len+1:n);r++)for(let c=0;c<(dir?n:n-len+1);c++){
+    const cells=cellsFor(r,c,len,dir);
+    if(cells.some(([y,x])=>blocked(y,x)))continue;
+    const k=cells.filter(([y,x])=>isHit(y,x)).length;
+    if(hits.length&&!k)continue;
+    const w=hits.length?Math.pow(8,k):1;
+    for(const [y,x] of cells)if(!shot(y,x))score.set(y*n+x,(score.get(y*n+x)||0)+w);
+  }
+  for(const [key,v] of score){if(v>best){best=v;bestCells=[key]}else if(v===best)bestCells.push(key)}
+  if(!bestCells.length)return pick(open);
+  const key=pick(bestCells);return [Math.floor(key/n),key%n];
+}
+
+/* ---- end of a game ---- */
+function finish(){
+  const cols=pc(),w=G.winner,l=1-w,s=G.st;
+  let h=`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" style="fill:${cols[w]}" stroke="rgba(0,0,0,.45)" stroke-width="5"/><polygon transform="scale(.62) translate(-50 -52)" points="50,8 61,38 93,38 67,57 77,89 50,70 23,89 33,57 7,38 39,38" fill="#ffd60a" stroke="rgba(0,0,0,.4)" stroke-width="5"/></svg><h2 id="eTitle">${esc(name(w))} wins!</h2><p class="muted">Every one of ${esc(name(l))}'s ships is sunk.</p>`;
+  h+=`<table><thead><tr><th>Player</th><th class="num">Shots</th><th class="num">Hits</th><th class="num">Games won</th></tr></thead><tbody>`+
+    [0,1].map(i=>`<tr><td><span class="dot" style="background:${cols[i]}"></span>${esc(name(i))}</td><td class="num">${s[i].shots}</td><td class="num">${s[i].hits}</td><td class="num">${G.wins[i]}</td></tr>`).join('')+`</tbody></table>`;
+  h+=`<div class="row-btns"><button id="again">Play again</button><button class="ghost" id="look">See the seas</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  h+=`<p class="muted" style="margin-top:10px">${esc(name(1-G.first))} fires first next game.</p>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.phase==='over'&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:1200);
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again'){G.first=1-G.first;newGame()}
+    else if(e.target.id==='look'){$('end').hidden=true;$('restart').focus()}
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('restart').onclick=()=>{
+  if(G.phase==='over'){G.first=1-G.first;newGame()}
+  else ask('Start a new game?','The ships and shots will be lost. The games won stay.','New game',()=>{G.first=1-G.first;newGame()});
+};
+$('menu').onclick=()=>toSetup();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queuePhone()});
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
