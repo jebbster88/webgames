@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codebreaker</title>
+<meta name="theme-color" content="#0b1020">
+<script>
+/* Colour schemes, shared with the other games on this site (same storage key). */
+window.SCHEMES=[
+/* id, name, bg, board, board2, hole, accent, ink, muted, card, stock, player colour to skip */
+['midnight','Midnight felt','#0b1020','#18223d','#22304f','#070b16','#2ec4b6','#e9eef6','#8e9ab3','#141c33','#eef2f7',0],
+['green','Card-room green','#0a1410','#15412d','#1d533a','#06100b','#e9dcb5','#eef2e6','#93a89a','#12261c','#f6f1e3',-1],
+['violet','Graphite violet','#0f1013','#1f2129','#2a2d38','#0a0b0d','#8b7cf6','#e7e7ee','#9a9cab','#191a20','#f3f2f8',3],
+['ice','Ink and ice','#090e13','#16232e','#1f303e','#060a0e','#7dd3fc','#e2edf3','#8ea3b1','#111b23','#eef5f8',0],
+['plum','Plum night','#140c17','#2c1733','#3a2043','#0d070f','#f472b6','#f2e6f0','#ab95a8','#1f1224','#f8f0f6',1],
+['mono','Mono','#0d0d0f','#1c1c20','#26262b','#08080a','#f1f1f1','#ececec','#9a9a9f','#17171a','#f5f5f5',-1]];
+window.applyScheme=function(id){
+  const s=SCHEMES.find(x=>x[0]===id)||SCHEMES[0],r=document.documentElement;
+  ['bg','board','board2','hole','acc','ink','muted','card','stock'].forEach((n,i)=>r.style.setProperty('--'+n,s[i+2]));
+  r.dataset.scheme=s[0];
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=s[2];
+  try{localStorage.setItem('game-scheme',s[0])}catch(e){}
+  return s;
+};
+(function(){let id='midnight';try{id=localStorage.getItem('game-scheme')||id}catch(e){}applyScheme(id)})();
+</script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, tactile, family table game.
+   IDEA: the moulded plastic board with a hinged shield over the secret row.
+   PICTURE: the board itself, rows of peg holes, the shield, the key-peg grids.
+   COLOUR and TYPE: dark board plastic, bright peg colours, warm table ground; Rubik.
+   LAYOUT: one centred column; board on top, palette and buttons pinned at the bottom. */
+:root{color-scheme:dark;--bg:#0b1020;--ink:#e9eef6;--muted:#8e9ab3;--board:#18223d;--board2:#22304f;--hole:#070b16;--acc:#2ec4b6;--card:#141c33;--stock:#eef2f7;
+--onacc:var(--bg);--hi:color-mix(in srgb,var(--board2) 72%,var(--ink) 28%);--deep:color-mix(in srgb,var(--hole) 55%,#000);--edge:color-mix(in srgb,var(--board2) 60%,var(--muted) 40%)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:16px 14px 0}
+h1{font-size:34px;line-height:1.05;margin:4px 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;line-height:1.15;margin:0 0 6px;font-weight:800}
+p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:0;padding:0 16px;cursor:pointer;color:var(--onacc);background:var(--acc)}
+button.ghost{background:transparent;color:var(--ink);border:2px solid currentColor}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,.peg:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.screen[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.setup .card{background:var(--card);border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+.field:last-child{border:0}
+.field.col{flex-direction:column;align-items:stretch;gap:8px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:var(--b);border:2px solid color-mix(in srgb,var(--muted) 45%,transparent);display:grid;place-items:center}
+.sw::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--a)}
+.sw[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid color-mix(in srgb,var(--muted) 50%,transparent);background:transparent;color:var(--ink);padding:0 10px;width:9.5em}
+.big{width:100%;min-height:54px;font-size:18px;margin-top:4px}
+.hero{display:flex;gap:6px;margin:10px 0 4px}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Codebreaker</h1>
+  <p class="muted">Guess the hidden row of coloured pegs. White key peg: right colour, right place. Red: right colour, wrong place.</p>
+  <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="card">
+    <div class="field"><span>Who sets the code?</span><div class="seg" data-k="mode"><button data-v="2">A player</button><button data-v="1">The phone</button></div></div>
+    <div id="namesRow">
+      <div class="field"><label for="n0">Player 1</label><input type="text" id="n0" maxlength="14" autocomplete="off"></div>
+      <div class="field"><label for="n1">Player 2</label><input type="text" id="n1" maxlength="14" autocomplete="off"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="field"><span>Pegs in the code</span><div class="seg" data-k="len"><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
+    <div class="field"><span>Colours</span><div class="seg" data-k="cols"><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button></div></div>
+    <div class="field"><span>Guesses allowed</span><div class="seg" data-k="max"><button data-v="8">8</button><button data-v="10">10</button><button data-v="12">12</button><button data-v="0" aria-label="Unlimited">∞</button></div></div>
+    <div class="field"><span>Repeat colours in code</span><div class="seg" data-k="dup"><button data-v="1">Yes</button><button data-v="0">No</button></div></div>
+    <div class="field"><span>Letters on pegs</span><div class="seg" data-k="sym"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  <button class="big" id="go">Start</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings are remembered on this device.</p>
+</section>
+
+<style>
+.peg{--c:#000;width:var(--p);height:var(--p);border-radius:50%;flex:none;border:0;padding:0;min-height:0;display:grid;place-items:center;font-size:calc(var(--p)*.36);font-weight:800;color:rgba(0,0,0,.55);
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.75) 0 12%,transparent 34%),radial-gradient(circle at 50% 60%,var(--c) 0 58%,color-mix(in srgb,var(--c) 70%,#000) 100%);
+  box-shadow:0 3px 0 rgba(0,0,0,.45),inset 0 -2px 3px rgba(0,0,0,.3)}
+.peg.empty{background:radial-gradient(circle,var(--hole) 0 30%,var(--deep) 32% 46%,transparent 48%);box-shadow:none}
+.peg.dark{color:rgba(255,255,255,.7)}
+.peg.blk{box-shadow:0 0 0 2px var(--muted),0 3px 0 rgba(0,0,0,.45)}
+.board{--p:min(44px,calc((100vw - 150px)/var(--len)));background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:10px;box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);color:var(--ink)}
+.slots{display:flex;gap:8px;justify-content:center;padding:14px 8px;background:var(--hole);border-radius:14px;margin:10px 0 14px;--p:min(52px,calc((100vw - 110px)/var(--len)))}
+.slots .peg{cursor:pointer}
+.slots .peg.empty{background:radial-gradient(circle,var(--board2) 0 40%,var(--deep) 42% 52%,transparent 54%)}
+.palette{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px;justify-items:center;--p:min(48px,calc((100vw - 90px)/var(--n)))}
+.palette .peg{cursor:pointer}
+.palette .peg:disabled{opacity:.2}
+.row-btns{display:flex;gap:8px;margin-top:12px}.row-btns button{flex:1}
+</style>
+<section class="screen" id="s-set" hidden>
+  <h2 id="setTitle">Set the secret code</h2>
+  <p class="muted" id="setHint">Tap colours to fill the slots. Tap a slot to empty it. Keep the screen away from the codebreaker.</p>
+  <div class="board"><div class="slots" id="setSlots"></div><div class="palette" id="setPal"></div></div>
+  <div class="row-btns"><button class="ghost" id="setRand">Random</button><button class="ghost" id="setClear">Clear</button></div>
+  <button class="big" id="setDone" style="margin-top:10px" disabled>Hide the code</button>
+  <button class="ghost big" id="setBack" style="margin-top:8px">Back to settings</button>
+</section>
+
+<style>
+.hand{min-height:70vh;display:grid;place-content:center;text-align:center;gap:14px}
+.shieldart{width:min(280px,70vw);height:90px;margin:0 auto;border-radius:16px 16px 8px 8px;background:linear-gradient(180deg,var(--hi),var(--board));display:grid;place-items:center;color:var(--acc);font-weight:800;font-size:30px;letter-spacing:.3em;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+</style>
+<section class="screen hand" id="s-hand" hidden>
+  <div class="shieldart" aria-hidden="true">? ? ? ?</div>
+  <h1 id="handTitle">Code hidden</h1>
+  <p id="handText">Hand the phone over.</p>
+  <button class="big" id="handGo">Start guessing</button>
+</section>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.top h2{margin:0}
+.shield{display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,var(--hi),var(--board2));border-radius:12px;padding:8px;margin-bottom:8px}
+.shield .lbl{width:24px;text-align:center;color:var(--acc);font-weight:800}
+.shield .cover{flex:1;height:var(--p);border-radius:10px;background:repeating-linear-gradient(90deg,var(--board) 0 10px,var(--board2) 10px 20px);display:grid;place-items:center;color:var(--acc);font-weight:800;letter-spacing:.3em}
+.shield .code{flex:1;display:flex;gap:6px;justify-content:center}
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:12px}
+.row .n{width:24px;text-align:center;font-size:13px;color:var(--muted);flex:none}
+.row .pegs{flex:1;display:flex;gap:6px;justify-content:center}
+.row.cur{background:color-mix(in srgb,var(--acc) 16%,transparent);outline:2px solid color-mix(in srgb,var(--acc) 55%,transparent)}
+.row.cur .peg{cursor:pointer}
+.keys{display:grid;grid-template-columns:repeat(var(--kc),12px);gap:4px;flex:none;width:calc(var(--kc)*16px)}
+.key{width:12px;height:12px;border-radius:50%;background:var(--deep)}
+.key.b{background:#f7f3ee;box-shadow:0 1px 0 rgba(0,0,0,.5)}
+.key.w{background:#e5383b;box-shadow:0 1px 0 rgba(0,0,0,.5)}
+.dock{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:12px;border-top:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+.dock .palette{--p:min(44px,calc((100vw - 90px)/var(--n)))}
+.result{background:var(--card);border-radius:18px;padding:16px;margin-top:12px;text-align:center}
+.result h2{font-size:28px}
+.result .row-btns{flex-wrap:wrap}.result .row-btns button{flex:1 1 140px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent);text-align:left}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+<section class="screen" id="s-play" hidden>
+  <div class="top"><h2 id="playTitle">Your turn</h2><span class="muted" id="playCount"></span></div>
+  <div class="board" id="board">
+    <div class="shield" id="shield"></div>
+    <div class="rows" id="rows"></div>
+  </div>
+  <div id="result"></div>
+  <div class="dock" id="dock">
+    <div class="palette" id="playPal"></div>
+    <div class="row-btns"><button class="ghost" id="undo">Undo</button><button class="ghost" id="clr">Clear</button><button id="check" disabled>Check</button></div>
+    <div class="row-btns" style="margin-top:6px"><button class="ghost" id="quit" style="font-size:14px;min-height:40px">Give up</button><button class="ghost" id="menu" style="font-size:14px;min-height:40px">Settings</button></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:10}
+.modal[hidden]{display:none}
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:360px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Leave this game?</h2>
+    <p id="cText" class="muted">The current round will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">Leave</button></div>
+  </div>
+</div>
+<script>
+{
+const COLS=[['#e5383b','R','Red'],['#ffd60a','Y','Yellow'],['#2bb673','G','Green'],['#2f80ed','B','Blue'],['#f5f5f5','W','White'],['#262626','K','Black'],['#ff8c1a','O','Orange'],['#a259d9','P','Purple']];
+const DARK=new Set([3,5,7]);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={mode:2,len:4,cols:6,max:10,dup:1,sym:0,names:['Player 1','Player 2']};
+try{Object.assign(S,JSON.parse(localStorage.getItem('cb-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('cb-settings',JSON.stringify(S))}catch(e){}};
+let G={setter:0,code:[],guesses:[],cur:[],over:false,scores:[[],[]]};
+
+/* ---- leaving a game: confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yes){$('cTitle').textContent=title;$('cText').textContent=text;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.cb))history.pushState({cb:1},'')}catch(e){}}
+function toSetup(){
+  drawSetup();show('s-setup');
+  try{if(history.state&&history.state.cb){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  const inPlay=!$('s-play').hidden&&!G.over,inSet=!$('s-set').hidden||!$('s-hand').hidden;
+  if(inPlay||inSet){
+    guard();
+    ask(inPlay?'Leave this game?':'Leave without starting?',inPlay?'The secret code and your guesses so far will be lost.':'The code will be cleared.',toSetup);
+  }else if($('s-setup').hidden){drawSetup();show('s-setup')}
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  if(id!=='s-setup')guard();
+}
+function peg(i,extra=''){
+  if(i==null)return `<button class="peg empty" aria-label="Empty" ${extra}></button>`;
+  const c=COLS[i];return `<button class="peg${DARK.has(i)?' dark':''}${i===5?' blk':''}" style="--c:${c[0]}" aria-label="${c[2]}" ${extra}>${S.sym?c[1]:''}</button>`;
+}
+function palette(el,used,cb){
+  el.style.setProperty('--n',S.cols);
+  el.innerHTML=Array.from({length:S.cols},(_,i)=>peg(i,`data-i="${i}" ${used&&used.includes(i)?'disabled':''}`)).join('');
+  el.onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!b.disabled)cb(+b.dataset.i)};
+}
+const breaker=()=>S.names[1-G.setter]||'Player';
+const setterName=()=>S.names[G.setter]||'Player';
+function feedback(g,c){
+  let b=0,w=0;const cc=[],gc=[];
+  for(let i=0;i<c.length;i++){if(g[i]===c[i])b++;else{cc[c[i]]=(cc[c[i]]||0)+1;gc[g[i]]=(gc[g[i]]||0)+1}}
+  for(const k in gc)w+=Math.min(gc[k],cc[k]||0);
+  return {b,w};
+}
+function randomCode(){
+  const pool=[...Array(S.cols).keys()],out=[];
+  for(let i=0;i<S.len;i++){
+    if(S.dup)out.push(Math.floor(Math.random()*S.cols));
+    else out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  }
+  return out;
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  drawSchemes();
+  for(const seg of document.querySelectorAll('.seg')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  if(!S.dup&&S.len>S.cols){S.len=Math.min(S.len,S.cols)}
+  $('namesRow').hidden=S.mode!==2;
+  $('n0').value=S.names[0];$('n1').value=S.names[1];
+  $('hero').innerHTML=`<div class="board" style="--len:${S.cols};--p:28px;display:flex;gap:6px;padding:8px;border-radius:14px;width:100%;justify-content:center">${Array.from({length:S.cols},(_,i)=>peg(i,'tabindex="-1"')).join('')}</div>`;
+}
+for(const seg of document.querySelectorAll('.seg'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;
+  if(!S.dup&&S.len>S.cols)S.len=S.cols;
+  save();drawSetup();
+};
+$('n0').oninput=e=>{S.names[0]=e.target.value.trim()||'Player 1';save()};
+$('n1').oninput=e=>{S.names[1]=e.target.value.trim()||'Player 2';save()};
+$('go').onclick=()=>{G.scores=[[],[]];G.setter=0;newRound()};
+
+function newRound(){
+  G.guesses=[];G.cur=[];G.over=false;G.code=[];
+  if(S.mode===2){drawSet();show('s-set')}
+  else{G.code=randomCode();startPlay()}
+}
+
+/* ---- set code ---- */
+function drawSet(){
+  $('setTitle').textContent=`${setterName()}, set the secret code`;
+  $('setHint').textContent=`Tap colours to fill the slots, or tap a slot to empty it. Keep the screen away from ${breaker()}.`;
+  const sl=$('setSlots');sl.style.setProperty('--len',S.len);
+  sl.innerHTML=Array.from({length:S.len},(_,i)=>peg(G.code[i]??null,`data-s="${i}"`)).join('');
+  palette($('setPal'),S.dup?null:G.code.filter(x=>x!=null),i=>{
+    const j=Array.from({length:S.len},(_,k)=>k).find(k=>G.code[k]==null);
+    if(j!=null){G.code[j]=i;drawSet()}
+  });
+  $('setDone').disabled=Array.from({length:S.len},(_,k)=>G.code[k]).some(x=>x==null);
+}
+$('setSlots').onclick=e=>{const b=e.target.closest('[data-s]');if(b){G.code[+b.dataset.s]=undefined;drawSet()}};
+$('setRand').onclick=()=>{G.code=randomCode();drawSet()};
+$('setClear').onclick=()=>{G.code=[];drawSet()};
+$('setBack').onclick=()=>{if(G.code.some(x=>x!=null))ask('Leave without setting the code?','The pegs you have placed will be cleared.',toSetup);else toSetup()};
+$('setDone').onclick=()=>{
+  $('handTitle').textContent='Code hidden';
+  $('handText').textContent=`Hand the phone to ${breaker()}.`;
+  $('handGo').textContent=`I'm ${breaker()}, start`;
+  show('s-hand');
+};
+$('handGo').onclick=startPlay;
+
+/* ---- play ---- */
+function startPlay(){G.cur=[];drawPlay();show('s-play')}
+function drawPlay(){
+  const b=$('board');b.style.setProperty('--len',S.len);
+  const kc=Math.ceil(S.len/2);
+  $('playTitle').textContent=S.mode===2?`${breaker()} is guessing`:'Crack the code';
+  $('playCount').textContent=S.max?`Guess ${Math.min(G.guesses.length+1,S.max)} of ${S.max}`:`Guess ${G.guesses.length+(G.over?0:1)}`;
+  $('shield').innerHTML=`<span class="lbl">?</span>`+(G.over?`<div class="code">${G.code.map(i=>peg(i,'tabindex="-1"')).join('')}</div>`:`<div class="cover">${'? '.repeat(S.len).trim()}</div>`)+`<span style="width:${kc*16}px"></span>`;
+  let h='';
+  const nRows=S.max||G.guesses.length+(G.over?0:1);
+  for(let r=0;r<nRows;r++){
+    const g=G.guesses[r],cur=!G.over&&r===G.guesses.length;
+    const cells=g?g.g:cur?G.cur:[];
+    const pegs=Array.from({length:S.len},(_,i)=>peg(cells[i]??null,cur?`data-c="${i}"`:'tabindex="-1"')).join('');
+    let keys='';
+    if(g){const k=[...Array(g.f.b).fill('b'),...Array(g.f.w).fill('w')];keys=Array.from({length:S.len},(_,i)=>`<span class="key ${k[i]||''}"></span>`).join('')}
+    else keys=Array.from({length:S.len},()=>'<span class="key"></span>').join('');
+    h+=`<div class="row${cur?' cur':''}" ${cur?'id="currow"':''}><span class="n">${r+1}</span><div class="pegs">${pegs}</div><div class="keys" style="--kc:${kc}" aria-label="${g?`${g.f.b} white, ${g.f.w} red`:''}">${keys}</div></div>`;
+  }
+  $('rows').innerHTML=h;
+  $('dock').hidden=G.over;
+  palette($('playPal'),null,i=>{const j=firstEmpty();if(j!=null){G.cur[j]=i;drawPlay()}});
+  $('check').disabled=firstEmpty()!=null;
+  $('undo').disabled=!G.cur.some(x=>x!=null);
+  drawResult();
+}
+function firstEmpty(){for(let k=0;k<S.len;k++)if(G.cur[k]==null)return k;return null}
+$('rows').onclick=e=>{const b=e.target.closest('[data-c]');if(b){G.cur[+b.dataset.c]=undefined;drawPlay()}};
+$('clr').onclick=()=>{G.cur=[];drawPlay()};
+$('undo').onclick=()=>{for(let k=S.len-1;k>=0;k--)if(G.cur[k]!=null){G.cur[k]=undefined;break}drawPlay()};
+$('check').onclick=()=>{
+  if(firstEmpty()!=null)return;
+  const f=feedback(G.cur,G.code);
+  G.guesses.push({g:G.cur.slice(),f});G.cur=[];
+  if(f.b===S.len)endRound(true);else if(S.max&&G.guesses.length>=S.max)endRound(false);
+  drawPlay();
+  const r=$('currow');if(r)r.scrollIntoView({block:'nearest',behavior:'smooth'});
+};
+$('quit').onclick=()=>{
+  if($('quit').dataset.sure){delete $('quit').dataset.sure;endRound(false);drawPlay();return}
+  $('quit').dataset.sure='1';$('quit').textContent='Tap again to give up';
+  setTimeout(()=>{delete $('quit').dataset.sure;$('quit').textContent='Give up'},3000);
+};
+$('menu').onclick=()=>{if(G.over)toSetup();else ask('Leave this game?','The secret code and your guesses so far will be lost.',toSetup)};
+const penalty=()=>S.max?S.max+1:Math.max(15,G.guesses.length+1);
+function endRound(won){
+  G.over=true;G.won=won;
+  if(S.mode===2)G.scores[1-G.setter].push(won?G.guesses.length:penalty());
+}
+function drawResult(){
+  const el=$('result');
+  if(!G.over){el.innerHTML='';return}
+  const n=G.guesses.length,who=S.mode===2?esc(breaker()):'You';
+  let h=`<h2>${G.won?`${who} cracked it!`:'Code not cracked'}</h2><p class="muted">${G.won?`In ${n} guess${n>1?'es':''}.`:`The code is shown on the shield above.`}</p>`;
+  if(S.mode===2){
+    const tot=G.scores.map(a=>a.reduce((x,y)=>x+y,0));
+    h+=`<table><thead><tr><th>Codebreaker</th><th class="num">Rounds</th><th class="num">Total guesses</th></tr></thead><tbody>`+
+      [0,1].map(p=>`<tr><td>${esc(S.names[p])}</td><td class="num">${G.scores[p].length}</td><td class="num">${tot[p]}</td></tr>`).join('')+
+      `</tbody></table><p class="muted" style="margin-top:8px">Fewest total guesses wins once you've both had equal turns. ${S.max?`A failed round counts as ${S.max+1}.`:'A round given up counts as 15, or guesses made + 1 if that is more.'}</p>`;
+    h+=`<div class="row-btns"><button id="swap">Swap: ${esc(breaker())} sets next</button><button class="ghost" id="same">${esc(setterName())} sets again</button></div>`;
+  }else h+=`<div class="row-btns"><button id="again">New code</button></div>`;
+  h+=`<div class="row-btns"><button class="ghost" id="toMenu">Settings</button></div>`;
+  el.innerHTML=h;
+  const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};
+  on('swap',()=>{G.setter=1-G.setter;newRound()});
+  on('same',newRound);on('again',newRound);
+  on('toMenu',toSetup);
+}
+
+/* ---- colour scheme picker ---- */
+function drawSchemes(){
+  const cur=document.documentElement.dataset.scheme;
+  $('schemes').innerHTML=SCHEMES.map(s=>`<button class="sw" data-s="${s[0]}" style="--b:${s[3]};--a:${s[6]}" aria-label="${s[1]}" aria-pressed="${s[0]===cur}"></button>`).join('');
+  $('schemeName').textContent=(SCHEMES.find(s=>s[0]===cur)||SCHEMES[0])[1];
+}
+$('schemes').onclick=e=>{const b=e.target.closest('[data-s]');if(b){applyScheme(b.dataset.s);drawSetup()}};
+
+drawSetup();
+
+/* ---- installable app ---- */
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+addEventListener('appinstalled',()=>{deferred=null;$('install').hidden=true});
+$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('install').hidden=true};
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+}
+</script>
+</body>
+</html>
