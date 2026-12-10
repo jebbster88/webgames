@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maths Sprint</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, encouraging, for a child of about 8. Never scolds.
+   IDEA: chunky flash cards and a big calculator-style keypad.
+   PICTURE: one question card at a time; stars at the end.
+   COLOUR and TYPE: dark board plastic, cream card stock for the question, bright accent; Rubik.
+   LAYOUT: one centred column; progress on top, question card in the middle, keypad at the bottom. */
+main{max-width:560px;margin:0 auto;padding:16px 14px 0}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.ops button{font-size:26px;font-weight:800;min-height:56px}
+.tables button{flex:0 0 calc((100% - 5*4px)/6)!important;min-width:0}
+#tablesRow[hidden]{display:none}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.hero{display:flex;justify-content:center;gap:10px;margin:12px 0 4px}
+.hero span{width:64px;height:72px;border-radius:14px;display:grid;place-items:center;font-size:38px;font-weight:800;color:#10131c;background:var(--stock);box-shadow:0 5px 0 var(--deep);transform:rotate(var(--r))}
+.hero span:nth-child(odd){background:var(--acc)}
+.best{margin:8px 0 0}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Maths Sprint</h1>
+  <p class="muted">Answer the questions as well as you can. Every right answer on the first go earns a point.</p>
+  <div class="hero" aria-hidden="true"><span style="--r:-6deg">+</span><span style="--r:4deg">−</span><span style="--r:-3deg">×</span><span style="--r:6deg">÷</span></div>
+  <div class="card">
+    <div class="field col"><span>Which sums?</span>
+      <div class="seg ops" id="ops"><button data-op="+" aria-label="Adding">+</button><button data-op="-" aria-label="Taking away">−</button><button data-op="x" aria-label="Times">×</button><button data-op="/" aria-label="Sharing (division)">÷</button></div>
+      <p class="hint" id="opsHint">Pick one or more.</p>
+    </div>
+    <div class="field col"><span>How hard?</span><div class="seg" data-k="level"><button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button></div>
+      <p class="hint" id="levelHint"></p></div>
+    <div class="field col" id="tablesRow"><span>Times tables</span><div class="seg tables" id="tables"></div><p class="hint">Used for × and ÷.</p></div>
+  </div>
+  <div class="card">
+    <div class="field col"><span>How long?</span><div class="seg" data-k="len"><button data-v="10">10 questions</button><button data-v="20">20 questions</button><button data-v="0">1 minute</button></div></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  <button class="big" id="go">Start</button>
+  <p class="muted best" id="best"></p>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings and best scores are remembered on this device.</p>
+</section>
+
+<style>
+.play{display:grid;height:calc(100dvh - 16px);padding-top:0;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top h2{margin:0;font-size:20px}
+.top .score{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+.top .score svg{width:22px;height:22px}
+.bar{height:10px;border-radius:5px;background:var(--card);margin:10px 0 0;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:5px;transition:width .3s}
+.bar.clock i{transition:width .25s linear}
+.stage{display:grid;place-items:center;min-height:0;padding:10px 0}
+.qcard{width:100%;background:var(--stock);color:#10131c;border-radius:22px;padding:22px 14px 18px;text-align:center;box-shadow:0 8px 0 var(--deep),0 14px 30px rgba(0,0,0,.35);position:relative}
+.qcard{container-type:inline-size}
+/* --n is the length of the line in characters, so long sums shrink to fit the card */
+.q{font-size:min(64px,calc(100cqw / (var(--n,10) * .64)));font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.q .ans{display:inline-block;min-width:1.9em;padding:0 .15em;border-bottom:6px solid #10131c;color:#10131c}
+.q .ans:empty::before{content:"?";color:#10131c;opacity:.25}
+.qcard.right{animation:right .5s}
+.qcard.right .ans{color:#127a4a;border-color:#127a4a}
+.qcard.wrong{animation:wrong .4s}
+.qcard.shown .ans{color:#a4313f;border-color:#a4313f}
+@keyframes right{30%{transform:scale(1.05)}}
+@keyframes wrong{20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+.streak{position:absolute;top:-14px;right:14px;background:var(--acc);color:var(--onacc);font-weight:800;font-size:14px;border-radius:999px;padding:4px 12px;box-shadow:0 3px 0 var(--deep)}
+.streak[hidden]{display:none}
+.say{min-height:3em;text-align:center;font-weight:600;font-size:18px;margin:6px 0 0;text-wrap:balance}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 0 calc(12px + env(safe-area-inset-bottom))}
+.pad button{min-height:clamp(52px,8.5dvh,68px);font-size:28px;font-weight:800;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 4px 0 var(--deep)}
+.pad button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep)}
+.pad .ok{background:var(--acc);color:var(--onacc);font-size:22px}
+.pad .del svg{width:30px;height:30px}
+.pad .next{grid-column:1/-1;background:var(--acc);color:var(--onacc);font-size:22px}
+.pad .next[hidden]{display:none}
+.top .right{display:flex;align-items:center;gap:12px}
+#quit{min-height:36px;font-size:14px;padding:0 12px}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><h2 id="count">Question 1 of 10</h2><div class="right"><span class="score" id="score"></span><button class="ghost" id="quit">Stop</button></div></div>
+  <div class="bar" id="bar"><i id="barFill"></i></div>
+  <div class="stage">
+    <div class="qcard" id="card"><span class="streak" id="streak" hidden></span><div class="q" id="q" aria-live="polite"></div></div>
+  </div>
+  <p class="say" id="say" aria-live="polite"></p>
+  <div>
+    <div class="pad" id="pad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="del" data-k="del" aria-label="Rub out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 5h12v14H8l-6-7z"/><path d="M11.5 9.5l5 5m0-5l-5 5"/></svg></button>
+      <button data-k="0">0</button><button class="ok" data-k="ok">Check</button>
+      <button class="next" data-k="next" id="next" hidden>Next question</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.done h1{text-align:center}
+.stars{display:flex;justify-content:center;gap:6px;margin:14px 0 6px}
+.stars svg{width:72px;height:72px}
+.stars svg.on{animation:pop .5s cubic-bezier(.3,1.6,.5,1) backwards}
+.stars svg:nth-child(2){animation-delay:.2s;transform:translateY(-12px)}
+.stars svg:nth-child(3){animation-delay:.4s}
+@keyframes pop{from{transform:scale(.1) rotate(-40deg)}}
+.big-score{text-align:center;font-size:44px;font-weight:800;margin:0;font-variant-numeric:tabular-nums}
+.done .muted{text-align:center}
+.miss{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.miss li{background:var(--stock);color:#10131c;border-radius:12px;padding:8px 10px;font-weight:700;font-size:18px;text-align:center;font-variant-numeric:tabular-nums}
+.newbest{display:block;width:max-content;margin:6px auto 0;background:var(--acc);color:var(--onacc);font-weight:800;border-radius:999px;padding:4px 14px}
+</style>
+<section class="screen setup done" id="s-done" hidden>
+  <div class="stars" id="stars" aria-hidden="true"></div>
+  <h1 id="doneTitle">Well done!</h1>
+  <p class="big-score" id="doneScore"></p>
+  <p class="muted" id="doneInfo"></p>
+  <div id="doneBest"></div>
+  <div class="card" id="missCard" hidden>
+    <h2>Ones to practise</h2>
+    <p class="muted" style="text-align:left;margin:0">These are the right answers.</p>
+    <ul class="miss" id="miss"></ul>
+  </div>
+  <div class="row-btns"><button id="again">Go again</button><button class="ghost" id="toSetup">Change settings</button></div>
+  <button class="ghost big" id="practise" style="margin-top:8px" hidden>Practise the ones I missed</button>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Stop now?</h2>
+    <p id="cText" class="muted">You will see how you did so far.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep going</button><button id="cYes">Stop</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const rand=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const SYM={'+':'+','-':'−','x':'×','/':'÷'};
+const LEVEL_HINT=[
+  'Adding and taking away up to 20. Times tables up to ×10.',
+  'Adding and taking away up to 100. Times tables up to ×12.',
+  'Adding and taking away up to 1000. Two-digit times one-digit. Bigger sharing.'];
+const STAR='<svg viewBox="0 0 100 100"><polygon points="50,6 62,38 96,38 68,58 79,92 50,72 21,92 32,58 4,38 38,38" style="fill:var(--f)" stroke="rgba(0,0,0,.35)" stroke-width="5" stroke-linejoin="round"/></svg>';
+const CHEER=['Yes!','Great!','Brilliant!','Spot on!','Correct!','Nice one!','Super!','Well done!'];
+
+let S={ops:['+','-'],level:0,len:10,tables:[2,3,4,5,8,10]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('maths-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('maths-settings',JSON.stringify(S))}catch(e){}};
+let BEST={};try{BEST=JSON.parse(localStorage.getItem('maths-best')||'{}')||{}}catch(e){}
+const saveBest=()=>{try{localStorage.setItem('maths-best',JSON.stringify(BEST))}catch(e){}};
+/* a best score belongs to one exact set of settings */
+const bestKey=()=>[[...S.ops].sort().join(''),S.level,S.len,S.level<2&&S.ops.some(o=>o==='x'||o==='/')?[...S.tables].sort((a,b)=>a-b).join('.'):''].join('|');
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden){guard();askStop()}
+  else if(!$('s-done').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  if(id!=='s-setup')guard();
+}
+function toSetup(){
+  stopClock();drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  for(const b of $('ops').children)b.setAttribute('aria-pressed',String(S.ops.includes(b.dataset.op)));
+  $('tables').innerHTML=[2,3,4,5,6,7,8,9,10,11,12].map(t=>`<button data-t="${t}" aria-pressed="${S.tables.includes(t)}" aria-label="${t} times table">${t}</button>`).join('')+'<button data-t="all">All</button>';
+  $('tablesRow').hidden=!(S.level<2&&S.ops.some(o=>o==='x'||o==='/'));
+  $('levelHint').textContent=LEVEL_HINT[S.level];
+  const b=BEST[bestKey()];
+  $('best').textContent=b?(S.len?`Best with these settings: ${b} out of ${S.len}.`:`Best with these settings: ${b} in a minute.`):'';
+}
+for(const seg of document.querySelectorAll('.seg[data-k]'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;save();drawSetup();
+};
+$('ops').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const op=b.dataset.op;
+  if(S.ops.includes(op)){if(S.ops.length>1)S.ops=S.ops.filter(o=>o!==op)}else S.ops=[...S.ops,op];
+  save();drawSetup();
+};
+$('tables').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.t==='all')S.tables=S.tables.length===11?[2,5,10]:[2,3,4,5,6,7,8,9,10,11,12];
+  else{const t=+b.dataset.t;if(S.tables.includes(t)){if(S.tables.length>1)S.tables=S.tables.filter(x=>x!==t)}else S.tables=[...S.tables,t]}
+  save();drawSetup();
+};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- making questions ---- */
+function make(op,lv){
+  let a,b,ans;
+  if(op==='+'){
+    if(lv===0){a=rand(1,10);b=rand(1,10)}
+    else if(lv===1){a=rand(10,89);b=rand(2,99-a)}
+    else{a=rand(100,899);b=rand(10,999-a)}
+    ans=a+b;
+  }else if(op==='-'){
+    if(lv===0){a=rand(3,20);b=rand(1,Math.min(10,a))}
+    else if(lv===1){a=rand(20,99);b=rand(3,a-2)}
+    else{a=rand(100,999);b=rand(10,a-5)}
+    ans=a-b;
+  }else if(op==='x'){
+    if(lv<2){const t=pick(S.tables),k=rand(lv?2:1,lv?12:10);[a,b]=Math.random()<.5?[t,k]:[k,t]}
+    else{a=rand(12,99);b=rand(2,9);if(Math.random()<.5)[a,b]=[b,a]}
+    ans=a*b;
+  }else{
+    if(lv<2){b=pick(S.tables);ans=rand(lv?2:1,lv?12:10)}
+    else{b=rand(2,9);ans=rand(11,60)}
+    a=b*ans;
+  }
+  return {a,b,op,ans,text:`${a} ${SYM[op]} ${b}`};
+}
+let recent=[];
+function nextQuestion(){
+  let q;
+  for(let i=0;i<30;i++){q=make(pick(S.ops),S.level);if(!recent.includes(q.text))break}
+  recent=[q.text,...recent].slice(0,12);
+  return q;
+}
+
+/* ---- a round ---- */
+let R=null,clock=null,lock=false,stepT=null;
+function startRound(list){
+  recent=[];
+  R={n:0,done:0,score:0,streak:0,best:0,miss:[],q:null,input:'',tries:0,len:list?list.length:S.len,timed:!list&&!S.len,list,ends:0};
+  show('s-play');
+  if(R.timed){R.ends=performance.now()+60000;tick();clock=setInterval(tick,250)}
+  ask1();
+}
+function stopClock(){clearInterval(clock);clock=null;clearTimeout(stepT);lock=false}
+function tick(){
+  const left=Math.max(0,R.ends-performance.now());
+  $('barFill').style.width=(left/600)+'%';
+  $('count').textContent=`${Math.ceil(left/1000)} seconds left`;
+  if(left<=0)finish();
+}
+function ask1(){
+  R.q=R.list?R.list[R.n]:nextQuestion();R.input='';R.tries=0;lock=false;
+  $('card').className='qcard';$('next').hidden=true;
+  $('bar').classList.toggle('clock',R.timed);
+  if(!R.timed){$('count').textContent=`Question ${R.n+1} of ${R.len}`;$('barFill').style.width=(R.n/R.len*100)+'%'}
+  $('say').textContent=R.n?'':R.timed?'As many as you can in one minute. Go!':'Type your answer, then press Check.';
+  drawQ();drawScore();
+}
+function drawQ(){
+  $('q').innerHTML=`${esc(R.q.text)} = <span class="ans">${esc(R.input)}</span>`;
+  $('q').style.setProperty('--n',R.q.text.length+3+Math.max(2.4,R.input.length+.6));
+  const st=$('streak');st.hidden=R.streak<3;st.textContent=`${R.streak} in a row!`;
+}
+function drawScore(){$('score').innerHTML=`${STAR.replace('<svg','<svg style="--f:#ffd60a"')}${R.score}`}
+function key(k){
+  if(!R||$('s-play').hidden||!$('confirm').hidden)return;
+  if(k==='next'){if(!$('next').hidden)advance();return}
+  if(lock)return;
+  if(k==='del')R.input=R.input.slice(0,-1);
+  else if(k==='ok')return check();
+  else if(/^\d$/.test(k)&&R.input.length<4)R.input=(R.input==='0'?'':R.input)+k;
+  drawQ();
+}
+function bump(cls){const c=$('card');c.classList.remove('right','wrong');void c.offsetWidth;c.classList.add(cls)}
+function check(){
+  if(R.input==='')return;
+  const right=+R.input===R.q.ans;
+  if(right){
+    R.done++;
+    if(R.tries===0){R.score++;R.streak++;R.best=Math.max(R.best,R.streak)}
+    $('say').textContent=R.tries?'Yes, you got it that time.':pick(CHEER);
+    bump('right');drawQ();drawScore();
+    lock=true;stepT=setTimeout(advance,reduce.matches?300:(R.timed?350:700));
+    return;
+  }
+  R.streak=0;R.tries++;
+  try{if(navigator.vibrate)navigator.vibrate(30)}catch(e){}
+  if(R.timed||R.tries>=2){
+    /* show the right answer, and keep it for the practise list */
+    R.done++;
+    if(!R.miss.some(m=>m.text===R.q.text))R.miss.push(R.q);
+    R.input=String(R.q.ans);bump('wrong');$('card').classList.add('shown');drawQ();
+    $('say').textContent=`Not quite. ${R.q.text} = ${R.q.ans}.`;
+    lock=true;
+    if(R.timed)stepT=setTimeout(advance,reduce.matches?600:1200);
+    else{$('next').hidden=false;$('next').focus()}
+  }else{
+    bump('wrong');R.input='';drawQ();
+    $('say').textContent='Not quite. Have another go.';
+  }
+}
+function advance(){
+  clearTimeout(stepT);
+  if(!R||$('s-play').hidden)return;
+  R.n++;
+  if(!R.timed&&R.n>=R.len){$('barFill').style.width='100%';return finish()}
+  if(R.timed&&performance.now()>=R.ends)return finish();
+  ask1();
+}
+$('pad').onclick=e=>{const b=e.target.closest('button');if(b)key(b.dataset.k)};
+addEventListener('keydown',e=>{
+  if($('s-play').hidden||!$('confirm').hidden)return;
+  if(/^\d$/.test(e.key))key(e.key);
+  else if(e.key==='Backspace'){e.preventDefault();key('del')}
+  else if(e.key==='Enter'){e.preventDefault();key(!$('next').hidden?'next':'ok')}
+});
+function askStop(){
+  if(!R||!R.n&&!R.tries&&!R.input){toSetup();return}
+  ask('Stop now?','You will see how you did so far.','Stop',finish);
+}
+$('quit').onclick=askStop;
+
+/* ---- results ---- */
+function finish(){
+  if(!R||$('s-play').hidden)return;
+  stopClock();
+  const done=R.done,score=R.score;
+  /* stars: share of questions right first time; in the timed round, how many in a minute */
+  const frac=R.timed?Math.min(1,score/[20,14,8][S.level]):score/Math.max(1,R.len);
+  const stars=frac>=.9?3:frac>=.7?2:frac>=.4?1:0;
+  $('stars').innerHTML=[0,1,2].map(i=>STAR.replace('<svg',`<svg class="${i<stars?'on':''}" style="--f:${i<stars?'#ffd60a':'color-mix(in srgb,var(--muted) 35%,transparent)'}"`)).join('');
+  $('doneTitle').textContent=['Good try!','Good work!','Great work!','Amazing!'][stars];
+  $('doneScore').textContent=R.timed?`${score} right`:`${score} out of ${R.len}`;
+  const bits=[];
+  if(R.timed)bits.push(`You answered ${done} question${done===1?'':'s'} in one minute.`);
+  else if(done<R.len)bits.push(`You stopped after ${done} question${done===1?'':'s'}.`);
+  if(R.best>=3)bits.push(`Best run: ${R.best} in a row.`);
+  $('doneInfo').textContent=bits.join(' ');
+  let nb='';
+  if(!R.list&&(R.timed||done>=R.len)){
+    const k=bestKey(),old=BEST[k];
+    if(score>0&&(old===undefined||score>old)){BEST[k]=score;saveBest();if(old!==undefined)nb='<span class="newbest">New best score!</span>'}
+  }
+  $('doneBest').innerHTML=nb;
+  $('missCard').hidden=!R.miss.length;
+  $('miss').innerHTML=R.miss.map(q=>`<li>${esc(q.text)} = ${q.ans}</li>`).join('');
+  $('practise').hidden=!R.miss.length;
+  show('s-done');
+}
+$('again').onclick=()=>startRound(R&&R.list?R.list:null);
+$('practise').onclick=()=>startRound(R.miss.slice().sort(()=>Math.random()-.5));
+$('toSetup').onclick=toSetup;
+$('go').onclick=()=>startRound(null);
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
