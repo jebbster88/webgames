@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chase the Face</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, silly, for children; never scary.
+   IDEA: a word game on a sheet of paper; each wrong letter adds a doodle to a smiley face.
+   PICTURE: the face being drawn in felt-tip, with letter tiles underneath.
+   COLOUR and TYPE: dark board plastic, cream paper card, bright face colours; Rubik.
+   LAYOUT: one centred column; face on top, word in the middle, letter keys at the bottom. */
+main{max-width:560px;margin:0 auto;padding:16px 14px 0}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;flex:none}
+.prow{justify-content:flex-start;gap:8px}.prow .dot{margin:0 2px 0 0}.prow input{flex:1;width:auto}
+.hero{display:flex;justify-content:center;gap:4px;margin:8px 0 0}
+.hero svg{width:min(104px,27vw);height:auto}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Chase the Face</h1>
+  <p class="muted">One player thinks of a secret word. The other guesses it one letter at a time. Every wrong letter adds a bit more to a smiley face. Guess the word before the face is finished!</p>
+  <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="card">
+    <div class="field col"><span>Players</span></div>
+    <div id="names"></div>
+    <p class="hint">Players take turns to choose the word.</p>
+    <p class="hint" id="scoreLine"></p>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Bits in the face</span><div class="seg" data-k="chances"><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div><p class="hint" id="chanceHint"></p></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  <button class="big" id="go">Start</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Names, settings and the score are remembered on this device.</p>
+</section>
+
+<style>
+.secret{display:flex;gap:8px;align-items:center}
+.secret input{flex:1;width:auto;font-size:22px;font-weight:700;letter-spacing:.08em;min-height:54px;text-transform:uppercase}
+.secret button{flex:none;min-height:54px}
+.err{color:#ff8a8a;font-weight:600;min-height:1.5em;margin:6px 0 0}
+#clue{width:100%;margin-top:8px}
+</style>
+<section class="screen setup" id="s-word" hidden>
+  <h1 id="wordTitle">Choose a word</h1>
+  <p class="muted" id="wordSub"></p>
+  <div class="card">
+    <label class="field col" for="secret"><span>Secret word</span></label>
+    <div class="secret"><input type="password" id="secret" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"><button class="ghost" id="peek" aria-pressed="false">Show</button></div>
+    <p class="hint">Letters only. Two words are fine, with a space between them.</p>
+    <label class="field col" for="clue" style="margin-top:8px"><span>Clue (you can leave this empty)</span></label>
+    <input type="text" id="clue" maxlength="30" autocomplete="off" placeholder="For example: an animal" enterkeyhint="done">
+    <p class="err" id="wordErr" aria-live="polite"></p>
+  </div>
+  <button class="big" id="wordDone">Hide the word</button>
+  <button class="ghost big" id="wordBack" style="margin-top:8px">Back</button>
+</section>
+
+<style>
+.hand{text-align:center;padding-top:12dvh}
+.hand svg{width:120px;height:auto;margin:0 auto 10px;display:block;background:var(--stock);border-radius:22px;padding:10px}
+</style>
+<section class="screen setup hand" id="s-hand" hidden>
+  <div id="handFace" aria-hidden="true"></div>
+  <h1 id="handTitle">Pass the phone</h1>
+  <p class="muted" id="handSub"></p>
+  <button class="big" id="handGo">Start guessing</button>
+</section>
+
+<style>
+.play{display:grid;height:calc(100dvh - 16px);grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top h2{margin:0;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top button{min-height:36px;font-size:14px;padding:0 12px;flex:none}
+.scores{display:flex;gap:6px;margin:8px 0 0}
+.chip{flex:1 1 0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 10px;border-radius:12px;background:var(--card);border:2px solid transparent;font-size:14px}
+.chip.on{border-color:var(--pc)}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip b{font-variant-numeric:tabular-nums;font-size:17px}
+.stage{display:grid;place-items:center;min-height:0;position:relative;container-type:size}
+.facewrap{height:min(100cqh,290px);aspect-ratio:1;position:relative;background:var(--stock);border-radius:24px;padding:5%;box-shadow:0 6px 0 var(--deep),0 12px 26px rgba(0,0,0,.3);transform:rotate(-1.5deg)}
+.facewrap svg{width:100%;height:100%;display:block;overflow:visible}
+.left{position:absolute;right:12px;bottom:8px;font-size:13px;color:#5a6172;font-weight:700}
+.word{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin:6px 0 2px}
+.wd{display:flex;gap:5px}
+.tile{width:var(--tw,34px);height:calc(var(--tw,34px) * 1.25);border-radius:8px;background:var(--stock);color:#10131c;display:grid;place-items:center;font-size:calc(var(--tw,34px) * .66);font-weight:800;box-shadow:0 3px 0 var(--deep)}
+.tile.blank{color:transparent}
+.tile.pop{animation:tpop .4s cubic-bezier(.3,1.6,.5,1)}
+.tile.lost{color:#a4313f}
+@keyframes tpop{from{transform:scale(.4)}}
+.clue{text-align:center;color:var(--muted);font-size:15px;margin:2px 0 0;min-height:1.4em}
+.say{text-align:center;font-weight:600;min-height:1.5em;margin:4px 0 6px}
+.keys{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:0 0 calc(12px + env(safe-area-inset-bottom))}
+.keys button{min-height:clamp(42px,6.2dvh,54px);padding:0;font-size:22px;font-weight:800;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 3px 0 var(--deep)}
+.keys button.hit{background:#2a9d62;color:#fff;opacity:1}
+.keys button.miss{background:transparent;color:var(--muted);box-shadow:none;border:2px solid color-mix(in srgb,var(--muted) 35%,transparent);opacity:1;text-decoration:line-through}
+.keys .gap{grid-column:span 1}
+/* drawing the face: lines ink in, fills fade in */
+.part.new .s{animation:ink .7s ease-out both}
+.part.new .f{animation:fade .5s .35s ease-out both}
+@keyframes ink{from{stroke-dashoffset:1}}
+@keyframes fade{from{opacity:0}}
+.face.done{animation:wobble .9s ease-in-out 2}
+@keyframes wobble{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+.face{transform-box:fill-box;transform-origin:center}
+.ghostface{opacity:.12}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><h2 id="who">Player 2 is guessing</h2><button class="ghost" id="menu">Stop</button></div>
+  <div class="scores" id="scores"></div>
+  <div class="stage"><div class="facewrap" id="face"></div></div>
+  <p class="clue" id="clueShow"></p>
+  <div class="word" id="word" aria-live="polite"></div>
+  <p class="say" id="say" aria-live="polite"></p>
+  <div class="keys" id="keys"></div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .reveal{display:inline-block;background:var(--stock);color:#10131c;font-weight:800;font-size:26px;letter-spacing:.08em;border-radius:12px;padding:6px 14px;margin:4px 0 8px}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Stop this round?</h2>
+    <p id="cText" class="muted">The word will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">Stop</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const EXTRA=['#4cc9f0','#ff5d8f','#8ac926','#a78bfa'];
+const pc=()=>{const s=SCHEMES.find(x=>x[0]===document.documentElement.dataset.scheme)||SCHEMES[0];return ['var(--acc)',...EXTRA.filter((_,i)=>i!==s[11])].slice(0,2)};
+const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+let S={names:['Player 1','Player 2'],chances:8,score:[0,0],setter:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem('face-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('face-settings',JSON.stringify(S))}catch(e){}};
+let G=null;
+const saveGame=()=>{try{if(G&&!G.over)localStorage.setItem('face-game',JSON.stringify(G));else localStorage.removeItem('face-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('face-game')||'null');return g&&g.word&&!g.over?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function toSetup(){
+  $('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden){guard();askStop()}
+  else if(!$('s-setup').hidden)return;
+  else toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  if(id!=='s-setup')guard();
+}
+
+/* ======================= THE FACE =======================
+   Ten parts, drawn in this order. With fewer wrong guesses allowed, the face
+   uses the first 6 or 8 parts, which still make a whole face.
+   Each round picks a random look for every part. */
+const ORDER=['head','eyeL','eyeR','mouth','nose','hair','earL','earR','brows','cheeks'];
+const LAYER=['earL','earR','head','cheeks','hair','eyeL','eyeR','brows','nose','mouth'];
+const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const INK='#10131c';
+const SKIN=['#ffd34d','#ffd34d','#ffc83d','#ffb86b','#f9d9a8','#a7e08a','#9ad7ff','#ffb3d1','#c9b6ff'];
+const HAIRC=['#5b3a1e','#2b1d14','#e0a526','#d9532b','#7a4fd6','#1f7a5a','#f06292'];
+/* stroke helper: pathLength=1 lets every line ink in at the same pace */
+const st=(d,w=6,extra='')=>`<path class="s" d="${d}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" ${extra}/>`;
+const fl=(d,fill,extra='')=>`<path class="f" d="${d}" fill="${fill}" ${extra}/>`;
+const circ=(cx,cy,r)=>`M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+const ell=(cx,cy,rx,ry)=>`M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0`;
+
+function makeFace(seed){
+  const R=rng(seed),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pk=a=>a[Math.floor(R()*a.length)];
+  const skin=pk(SKIN),hairC=pk(HAIRC),shape=ri(0,2);
+  const rx=shape===1?74:82,ry=shape===1?88:82,top=-ry;
+  const headD=shape===2?`M-78 -30Q-80 -80 -30 -82L30 -82Q80 -80 78 -30L78 30Q80 80 30 82L-30 82Q-80 80 -78 30Z`:ell(0,0,rx,ry);
+  const ex=ri(26,36),ey=ri(-24,-10),eyeKind=ri(0,3),noseKind=ri(0,3),mouthKind=ri(0,4),hairKind=ri(0,4),browTilt=ri(-6,8);
+  const P={};
+  P.head=fl(headD,skin)+st(headD,6.5);
+  const eye=sx=>{
+    const x=sx*ex,y=ey;
+    if(eyeKind===0)return fl(circ(x,y,10),INK)+st(circ(x,y,10),2);
+    if(eyeKind===1)return fl(ell(x,y,7,13),INK)+st(ell(x,y,7,13),2)+fl(circ(x-2,y-5,3),'#fff');
+    if(eyeKind===2)return st(`M${x-12} ${y+4}Q${x} ${y-12} ${x+12} ${y+4}`,6);
+    return fl(circ(x,y,15),'#fff')+st(circ(x,y,15),5)+fl(circ(x+sx*3,y+3,7),INK)+fl(circ(x+sx*3-2,y,2.4),'#fff');
+  };
+  P.eyeL=eye(-1);P.eyeR=eye(1);
+  const ny=ey+30;
+  P.nose=[
+    ()=>fl(circ(0,ny,6),INK)+st(circ(0,ny,6),2),
+    ()=>st(`M2 ${ny-14}Q-10 ${ny} 4 ${ny+6}`,5.5),
+    ()=>fl(`M0 ${ny-10}L-9 ${ny+7}L9 ${ny+7}Z`,'rgba(0,0,0,.12)')+st(`M0 ${ny-10}L-9 ${ny+7}L9 ${ny+7}Z`,5),
+    ()=>fl(circ(0,ny,11),'#ff7a7a')+st(circ(0,ny,11),5)+fl(circ(-4,ny-4,3),'#fff')][noseKind]();
+  const my=ny+24,mw=ri(30,44);
+  P.mouth=[
+    ()=>st(`M${-mw} ${my-6}Q0 ${my+30} ${mw} ${my-6}`,6.5),
+    ()=>{const d=`M${-mw} ${my-6}Q0 ${my+46} ${mw} ${my-6}Z`;return fl(d,'#5a1620')+fl(`M${-mw*.45} ${my+14}Q0 ${my+28} ${mw*.45} ${my+14}Q0 ${my+4} ${-mw*.45} ${my+14}Z`,'#ff7a8a')+st(d,6)},
+    ()=>{const d=`M${-mw} ${my-6}Q0 ${my+40} ${mw} ${my-6}Z`;return fl(d,'#fff')+st(d,6)+st(`M${-mw*.82} ${my+3}L${mw*.82} ${my+3}`,3)},
+    ()=>st(`M${-mw} ${my-4}Q0 ${my+26} ${mw} ${my-4}`,6.5)+fl(`M6 ${my+8}q12 2 12 14q-2 10 -12 6q-6 -6 0 -20Z`,'#ff7a8a')+st(`M6 ${my+9}q12 2 12 14q-2 10 -12 6`,4),
+    ()=>st(`M${-mw*.6} ${my}Q0 ${my+18} ${mw*.6} ${my}`,6.5)+st(`M${-mw*.75} ${my-4}l6 6M${mw*.75} ${my-4}l-6 6`,5)][mouthKind]();
+  const hairs=[
+    ()=>{/* spikes growing out of the top of the head */
+      const n=7,pt=(a,k)=>[Math.cos(a)*(rx*k),Math.sin(a)*(ry*k)+4];
+      let d='',a0=Math.PI*1.12,a1=Math.PI*1.88;
+      for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n,[x,y]=pt(a,.97);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+        if(i<n){const am=a0+(a1-a0)*(i+.5)/n,[tx,ty]=pt(am,1.22+R()*.14);d+=`L${tx.toFixed(1)} ${ty.toFixed(1)}`}}
+      const [bx,by]=pt(a0,.97);
+      return fl(d+`Q0 ${(top+40).toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}Z`,hairC)+st(d,5)},
+    ()=>{/* curls: little bumps along the top of the head */
+      const pts=[];for(let i=0;i<=8;i++){const a=Math.PI*(1.08+i*.105);pts.push([Math.cos(a)*(rx+4),Math.sin(a)*(ry+4)+6])}
+      let d=`M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;for(let i=1;i<pts.length;i++)d+=`A13 13 0 0 1 ${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)}`;
+      const back=`Q0 ${(top+34).toFixed(1)} ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}Z`;
+      return fl(d+back,hairC)+st(d,5)},
+    ()=>{const d=`M-56 ${top+28}Q-30 ${top-40} 46 ${top-18}Q20 ${top-6} 30 ${top+16}Q0 ${top} -56 ${top+28}Z`;return fl(d,hairC)+st(d,5)},
+    ()=>{let s='';for(let i=-4;i<=4;i++)s+=`M${i*14} ${top+6}Q${i*16+6} ${top-14} ${i*18} ${top-26}`;return st(s,5)},
+    ()=>st(`M0 ${top+2}C-4 ${top-30} 30 ${top-34} 22 ${top-14}C16 ${top-2} 4 ${top-10} 10 ${top-18}`,5.5)+fl(`M-14 ${top-28}q14 -16 22 0q-10 10 -22 0Z`,'#5cc46a')+st(`M-14 ${top-28}q14 -16 22 0q-10 10 -22 0Z`,4)];
+  P.hair=hairs[hairKind]();
+  const ear=sx=>{const x=sx*(rx+4),d=`M${x} -22Q${x+sx*30} -18 ${x+sx*26} 6Q${x+sx*22} 26 ${x-sx*2} 20`;return fl(d+'Z',skin)+st(d,6)+st(`M${x+sx*6} -8Q${x+sx*16} -2 ${x+sx*8} 10`,4)};
+  P.earL=ear(-1);P.earR=ear(1);
+  P.brows=st(`M${-ex-13} ${ey-22+browTilt}Q${-ex} ${ey-32} ${-ex+13} ${ey-24-browTilt}M${ex-13} ${ey-24-browTilt}Q${ex} ${ey-32} ${ex+13} ${ey-22+browTilt}`,6);
+  P.cheeks=fl(ell(-ex-10,ny+10,13,8),'#ff6b8a','opacity=".45"')+fl(ell(ex+10,ny+10,13,8),'#ff6b8a','opacity=".45"');
+  return P;
+}
+/* draw the first n parts; the part at index newIdx inks in */
+function faceSVG(seed,n,total,newIdx=-1,ghost=false){
+  const P=makeFace(seed),use=ORDER.slice(0,total),on=new Set(use.slice(0,n));
+  const g=LAYER.filter(k=>use.includes(k)).map(k=>{
+    if(!on.has(k))return ghost?`<g class="ghostface">${P[k].replace(/class="s"/g,'').replace(/stroke-dasharray="1"/g,'')}</g>`:'';
+    return `<g class="part${ORDER.indexOf(k)===newIdx?' new':''}">${P[k]}</g>`;
+  }).join('');
+  return `<svg viewBox="-120 -125 240 250" xmlns="http://www.w3.org/2000/svg"><g class="face">${g}</g></svg>`;
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  const cols=pc();
+  $('names').innerHTML=[0,1].map(i=>`<div class="field prow"><span class="dot" style="background:${cols[i]}"></span><input type="text" data-i="${i}" maxlength="14" autocomplete="off" aria-label="Player ${i+1} name" value="${esc(S.names[i])}"></div>`).join('');
+  $('chanceHint').textContent={6:'Hardest. The face is finished after 6 wrong letters.',8:'The face gets ears too. Finished after 8 wrong letters.',10:'Easiest. Eyebrows and rosy cheeks as well. Finished after 10 wrong letters.'}[S.chances];
+  $('scoreLine').innerHTML=S.score[0]||S.score[1]?`Score: ${esc(setterNameFor(0))} ${S.score[0]}, ${esc(setterNameFor(1))} ${S.score[1]}. <button class="ghost" id="resetScore" style="min-height:32px;font-size:13px;padding:0 10px;margin-left:6px">Reset score</button>`:'';
+  if(!$('hero').dataset.done){$('hero').dataset.done=1;$('hero').innerHTML=[1,2,3].map(i=>faceSVG(Math.floor(Math.random()*1e9),10,10)).join('')}
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`${g.names[1-g.setter]} is guessing ${g.names[g.setter]}'s word.`;
+}
+for(const seg of document.querySelectorAll('.seg[data-k]'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;save();drawSetup();
+};
+$('scoreLine').onclick=e=>{if(e.target.id==='resetScore'){S.score=[0,0];S.setter=0;save();drawSetup()}};
+$('names').oninput=e=>{const i=+e.target.dataset.i;S.names[i]=e.target.value.trim()||'Player '+(i+1);save()};
+$('go').onclick=()=>{if(loadGame())ask('Start again?','The word in the game you left will be lost.','Start again',()=>{localStorage.removeItem('face-game');toWord()});else toWord()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enterPlay()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- choosing the word ---- */
+const setterName=()=>S.names[S.setter]||'Player '+(S.setter+1),guesserName=()=>S.names[1-S.setter]||'Player '+(2-S.setter);
+function toWord(){
+  $('end').hidden=true;
+  $('wordTitle').textContent=`${setterName()}, choose a word`;
+  $('wordSub').textContent=`Don't let ${guesserName()} see! Type a word, then press Hide the word.`;
+  $('secret').value='';$('clue').value='';$('wordErr').textContent='';
+  $('secret').type='password';$('peek').textContent='Show';$('peek').setAttribute('aria-pressed','false');
+  show('s-word');setTimeout(()=>$('secret').focus(),50);
+}
+$('peek').onclick=()=>{const on=$('secret').type==='password';$('secret').type=on?'text':'password';$('peek').textContent=on?'Hide':'Show';$('peek').setAttribute('aria-pressed',String(on))};
+$('secret').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('clue').focus()}});
+$('clue').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();wordDone()}});
+function wordDone(){
+  const w=$('secret').value.toUpperCase().replace(/[‘’]/g,"'").replace(/\s+/g,' ').trim();
+  const letters=w.replace(/[^A-Z]/g,'');
+  if(!/^[A-Z' -]+$/.test(w))return $('wordErr').textContent='Use letters only, please.';
+  if(letters.length<2)return $('wordErr').textContent='The word needs at least 2 letters.';
+  if(new Set(letters).size<2)return $('wordErr').textContent='Try a word with at least 2 different letters.';
+  G={word:w,clue:$('clue').value.trim(),guessed:[],wrong:0,chances:S.chances,seed:Math.floor(Math.random()*1e9),setter:S.setter,names:[setterNameFor(0),setterNameFor(1)],over:false};
+  $('secret').value='';$('secret').blur();
+  $('handFace').innerHTML=faceSVG(G.seed,0,G.chances,-1,true);
+  $('handTitle').textContent=`Pass the phone to ${guesserName()}`;
+  $('handSub').textContent=`${setterName()}'s word is hidden. ${guesserName()}, every wrong letter draws a bit of the face. Guess the word before all ${G.chances} bits are drawn!`;
+  $('handGo').textContent=`I'm ${guesserName()}. Start!`;
+  show('s-hand');saveGame();
+}
+const setterNameFor=i=>S.names[i]||'Player '+(i+1);
+$('wordDone').onclick=wordDone;
+$('wordBack').onclick=toSetup;
+$('handGo').onclick=enterPlay;
+
+/* ---- guessing ---- */
+const lettersOf=()=>new Set(G.word.replace(/[^A-Z]/g,''));
+const solved=()=>[...lettersOf()].every(l=>G.guessed.includes(l));
+function enterPlay(){
+  $('keys').innerHTML=LETTERS.split('').map(l=>`<button data-l="${l}" aria-label="${l}">${l}</button>`).join('');
+  drawPlay(null,-1);show('s-play');
+  $('say').textContent=G.guessed.length?'':'Tap a letter.';
+}
+function drawPlay(newLetter,newPart){
+  const cols=pc(),gi=1-G.setter;
+  $('who').textContent=`${G.names[gi]} is guessing`;
+  $('scores').innerHTML=[0,1].map(i=>`<div class="chip${i===gi?' on':''}" style="--pc:${cols[i]}"><span class="nm"><span class="dot" style="background:${cols[i]}"></span>${esc(G.names[i])}</span><b>${S.score[i]}</b></div>`).join('');
+  $('face').innerHTML=faceSVG(G.seed,G.wrong,G.chances,newPart)+`<span class="left">${G.over?'':`${G.chances-G.wrong} bit${G.chances-G.wrong===1?'':'s'} left`}</span>`;
+  $('clueShow').textContent=G.clue?`Clue: ${G.clue}`:'';
+  const n=G.word.length,tw=Math.max(22,Math.min(40,Math.floor((Math.min(innerWidth,560)-40)/(Math.min(n,12)+1)-5)));
+  $('word').style.setProperty('--tw',tw+'px');
+  $('word').innerHTML=G.word.split(' ').map(w=>`<span class="wd">${w.split('').map(ch=>{
+    if(!/[A-Z]/.test(ch))return `<span class="tile">${esc(ch)}</span>`;
+    const got=G.guessed.includes(ch),show=got||G.over;
+    return `<span class="tile${show?'':' blank'}${got&&ch===newLetter?' pop':''}${G.over&&!got?' lost':''}" aria-label="${show?ch:'blank'}">${show?ch:'_'}</span>`;
+  }).join('')}</span>`).join('');
+  const L=lettersOf();
+  for(const b of $('keys').children){
+    const l=b.dataset.l,used=G.guessed.includes(l);
+    b.className=used?(L.has(l)?'hit':'miss'):'';b.disabled=used||G.over;
+  }
+}
+function guess(l){
+  if(!G||G.over||$('s-play').hidden||G.guessed.includes(l))return;
+  G.guessed.push(l);
+  const hit=lettersOf().has(l);
+  if(hit){
+    const k=G.word.split('').filter(c=>c===l).length;
+    $('say').textContent=k>1?`Yes! There are ${k} ${l}s.`:`Yes! There is ${/[AEFHILMNORSX]/.test(l)?'an':'a'} ${l}.`;
+    if(solved()){G.over=true;G.win=1}
+    drawPlay(l,-1);
+  }else{
+    G.wrong++;
+    const left=G.chances-G.wrong;
+    $('say').textContent=left?`No ${l}. ${left===1?'Careful, the face is nearly finished!':''}`:'The face is finished!';
+    try{if(navigator.vibrate)navigator.vibrate(30)}catch(e){}
+    if(!left){G.over=true;G.win=0}
+    drawPlay(null,G.wrong-1);
+  }
+  if(G.over)finish();else saveGame();
+}
+$('keys').onclick=e=>{const b=e.target.closest('button');if(b)guess(b.dataset.l)};
+addEventListener('keydown',e=>{
+  if($('s-play').hidden||!$('confirm').hidden||!$('end').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+  const l=e.key.toUpperCase();if(/^[A-Z]$/.test(l))guess(l);
+});
+function askStop(){
+  if(!G||G.over){toSetup();return}
+  ask('Stop this round?','The word will be lost.','Stop',()=>{localStorage.removeItem('face-game');G=null;toSetup()});
+}
+$('menu').onclick=askStop;
+
+/* ---- end of a round ---- */
+function finish(){
+  const gi=1-G.setter,winner=G.win?gi:G.setter;
+  S.score[winner]++;S.setter=1-S.setter;save();saveGame();
+  drawPlay(null,-1);
+  if(!G.win){const f=$('face').querySelector('.face');if(f&&!reduce.matches)f.classList.add('done')}
+  const cols=pc();
+  let h=G.win
+    ?`<h2 id="eTitle">${esc(G.names[gi])} got it!</h2><p class="muted">The face only had ${G.wrong} bit${G.wrong===1?'':'s'} drawn. The word was:</p>`
+    :`<h2 id="eTitle">The face is finished!</h2><p class="muted">${esc(G.names[G.setter])} wins this round. The word was:</p>`;
+  h+=`<div class="reveal">${esc(G.word)}</div>`;
+  h+=`<table><thead><tr><th>Score</th><th class="num">Rounds won</th></tr></thead><tbody>`+[0,1].map(i=>`<tr><td><span class="dot" style="background:${cols[i]}"></span>${esc(G.names[i])}</td><td class="num">${S.score[i]}</td></tr>`).join('')+`</tbody></table>`;
+  h+=`<div class="row-btns"><button id="again">Next round</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  h+=`<p class="muted" style="margin-top:10px">Next, ${esc(setterName())} chooses a word.</p>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:1600);
+  $('endBox').onclick=e=>{if(e.target.id==='again')toWord();else if(e.target.id==='toMenu')toSetup()};
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>

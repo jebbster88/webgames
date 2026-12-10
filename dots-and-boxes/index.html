@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dots and Boxes</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, tactile, family table game (sister to the other games on this site).
+   IDEA: a sheet of dotted paper on the table, filled in with bold felt-tip lines.
+   PICTURE: the dot grid itself; lines draw across, finished boxes fill with the player's colour and initial.
+   COLOUR and TYPE: dark board plastic, cream dots, bright player colours; Rubik.
+   LAYOUT: one centred column; players on top, grid fills the screen, buttons below. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(10px,2vw,28px)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;flex:none}
+.prow{justify-content:flex-start;gap:8px}.prow .dot{margin:0 2px 0 0}.prow input{flex:1;width:auto}
+.prow .phoneName{flex:1;display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.prow .phoneName svg{width:20px;height:20px}
+#levelRow[hidden]{display:none}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
+.hero{background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:14px;margin:12px 0 4px;display:flex;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.3)}
+.hero .mb{width:min(240px,62vw)}
+.hero svg{display:block;width:100%;height:auto}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Dots and Boxes</h1>
+  <p class="muted">Take turns to join two dots with a line. If your line finishes a box, the box is yours and you go again. When every box is taken, the player with the most boxes wins.</p>
+  <div class="hero" aria-hidden="true"><div class="mb" id="heroBoard"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="cards">
+  <div class="card">
+    <div class="field col"><span>Play against</span><div class="seg" data-k="vs"><button data-v="0">Another person</button><button data-v="1">The phone</button></div></div>
+    <div id="names"></div>
+    <div class="field col" id="levelRow"><span>Phone level</span><div class="seg" data-k="level"><button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button></div></div>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Grid size</span><div class="seg" data-k="size"><button data-v="3">3 × 3</button><button data-v="4">4 × 4</button><button data-v="5">5 × 5</button><button data-v="6">6 × 6</button></div></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  </div>
+  <button class="big" id="go">Start game</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings and a game in progress are remembered on this device. Players take turns to go first.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "scores" "tbl" "status" "dock"}
+.top{grid-area:top;display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.top h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .muted{white-space:nowrap}
+.scores{grid-area:scores;display:flex;gap:6px;margin-bottom:6px}
+.chip{flex:1 1 0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:12px;background:var(--card);border:2px solid transparent;font-size:15px;transition:border-color .2s}
+.chip.on{border-color:var(--pc);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 30%,transparent)}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center}
+.chip .nm svg{width:15px;height:15px;margin-left:5px;flex:none;opacity:.8}
+.chip b{font-variant-numeric:tabular-nums;font-size:18px}
+.table{grid-area:tbl;display:grid;place-items:center;min-height:0;container-type:size}
+.paper{width:min(100cqw,100cqh);aspect-ratio:1;border-radius:20px;background:linear-gradient(180deg,var(--board2),var(--board));box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);touch-action:manipulation;cursor:pointer;-webkit-user-select:none;user-select:none}
+.paper svg{display:block;width:100%;height:100%}
+.paper:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+.paper.locked{cursor:default}
+.status{grid-area:status;min-height:3em;text-align:center;font-weight:600;margin:8px 0 0;text-wrap:balance}
+.dock{grid-area:dock;padding:4px 0 calc(14px + env(safe-area-inset-bottom))}
+.dock .row-btns{margin-top:4px}
+.dock .row-btns button{font-size:14px;min-height:44px}
+/* lines, dots and boxes */
+.guide{stroke:var(--muted);stroke-opacity:.28;stroke-width:5;stroke-linecap:round;stroke-dasharray:1 14}
+.ln{stroke-width:11;stroke-linecap:round}
+.ln.new{animation:draw .28s ease-out}
+@keyframes draw{from{stroke-dashoffset:100}}
+.ln.last{stroke-width:15}
+.hover{stroke-width:11;stroke-linecap:round;opacity:.45}
+.bx{transform-box:fill-box;transform-origin:center}
+.bx.new{animation:boxpop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes boxpop{from{transform:scale(.2);opacity:0}}
+.bx text{font:800 46px Rubik,system-ui,sans-serif;fill:#10131c}
+.dt{fill:var(--stock)}
+@media (min-width:600px) and (min-aspect-ratio:5/4){
+  .play{padding-block:16px;grid-template-columns:minmax(220px,300px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:clamp(14px,2vw,28px);
+    grid-template-areas:"top tbl" "scores tbl" "status tbl" "dock tbl"}
+  .top{flex-direction:column;align-items:flex-start;gap:2px;margin:0 0 14px}
+  .top h2{white-space:normal}
+  .scores{flex-direction:column}.chip{flex:none;padding:10px 12px}
+  .status{align-self:end;text-align:start;margin:0 0 12px}
+  .dock{padding-bottom:env(safe-area-inset-bottom)}
+}
+@media (min-width:900px){.top h2{font-size:28px}.chip{font-size:17px}.chip b{font-size:22px}.status{font-size:18px}}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><h2 id="turn">Your turn</h2><span class="muted" id="info"></span></div>
+  <div class="scores" id="scores"></div>
+  <div class="table"><div class="paper" id="paper" tabindex="0" role="application" aria-label="Dot grid. Tap between two dots to draw a line."></div></div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="dock">
+    <div class="row-btns"><button class="ghost" id="undo">Undo</button><button class="ghost" id="restart">New game</button><button class="ghost" id="menu">Settings</button></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">The game in progress will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* ---- players ---- */
+const EXTRA=['#4cc9f0','#ff5d8f','#8ac926','#a78bfa'];
+const pc=()=>{const s=SCHEMES.find(x=>x[0]===document.documentElement.dataset.scheme)||SCHEMES[0];return ['var(--acc)',...EXTRA.filter((_,i)=>i!==s[11])].slice(0,2)};
+const ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="11" y="1" width="2" height="4"/><rect x="4" y="5" width="16" height="12" rx="3"/><circle cx="9" cy="11" r="1.8" style="fill:var(--card)"/><circle cx="15" cy="11" r="1.8" style="fill:var(--card)"/><rect x="7" y="18" width="10" height="5" rx="1.5"/><rect x="1" y="9" width="2" height="5" rx="1"/><rect x="21" y="9" width="2" height="5" rx="1"/></svg>';
+const LEVELS=['Easy','Medium','Hard'];
+
+let S={vs:0,level:1,names:['Player 1','Player 2'],size:4};
+try{Object.assign(S,JSON.parse(localStorage.getItem('dots-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('dots-settings',JSON.stringify(S))}catch(e){}};
+let G=null,busy=false,phoneT=null,seqN=0,ST=null,hoverL=null,animL=null;
+const saveGame=()=>{try{if(G&&!G.over&&G.moves.length)localStorage.setItem('dots-game',JSON.stringify(G));else localStorage.removeItem('dots-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('dots-game')||'null');return g&&Array.isArray(g.moves)&&g.moves.length&&!g.over?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function stopPhone(){clearTimeout(phoneT);phoneT=null;seqN++;busy=false}
+function toSetup(){
+  stopPhone();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+
+/* ---- the grid: n x n boxes. Lines are 'h r c' (across) and 'v r c' (down) ---- */
+function allLines(n){
+  const out=[];
+  for(let r=0;r<=n;r++)for(let c=0;c<n;c++)out.push(`h${r},${c}`);
+  for(let r=0;r<n;r++)for(let c=0;c<=n;c++)out.push(`v${r},${c}`);
+  return out;
+}
+const parse=l=>{const [r,c]=l.slice(1).split(',').map(Number);return [l[0],r,c]};
+const ends=l=>{const [t,r,c]=parse(l);return t==='h'?[c*100,r*100,c*100+100,r*100]:[c*100,r*100,c*100,r*100+100]};
+const sidesOf=(r,c)=>[`h${r},${c}`,`h${r+1},${c}`,`v${r},${c}`,`v${r},${c+1}`];
+function boxesOf(l,n){
+  const [t,r,c]=parse(l),out=[];
+  if(t==='h'){if(r>0)out.push([r-1,c]);if(r<n)out.push([r,c])}
+  else{if(c>0)out.push([r,c-1]);if(c<n)out.push([r,c])}
+  return out;
+}
+/* replay every move to get the position. A move that closes a box keeps the turn. */
+function replay(g){
+  const n=g.n,lines=new Map(),owner=Array(n*n).fill(-1),score=[0,0];let t=g.first,lastGot=[];
+  for(const m of g.moves){
+    lines.set(m.l,m.p);lastGot=[];
+    for(const [r,c] of boxesOf(m.l,n))if(owner[r*n+c]<0&&sidesOf(r,c).every(s=>lines.has(s))){owner[r*n+c]=m.p;score[m.p]++;lastGot.push([r,c])}
+    t=lastGot.length?m.p:1-m.p;
+  }
+  return {lines,owner,score,turn:t,lastGot,full:owner.every(o=>o>=0)};
+}
+
+/* ---- drawing ---- */
+function gridSVG(n,id){
+  const pad=34,W=n*100+pad*2;
+  let guides='',dots='';
+  for(const l of allLines(n)){const [x1,y1,x2,y2]=ends(l);guides+=`<line class="guide" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`}
+  for(let r=0;r<=n;r++)for(let c=0;c<=n;c++)dots+=`<circle class="dt" cx="${c*100}" cy="${r*100}" r="${n>5?10:11}"/>`;
+  return `<svg viewBox="${-pad} ${-pad} ${W} ${W}" xmlns="http://www.w3.org/2000/svg"><g id="${id}bx"></g>${guides}<g id="${id}ln"></g><g id="${id}hv"></g>${dots}</svg>`;
+}
+const boxSVG=(r,c,col,letter,cls='')=>`<g class="bx ${cls}"><rect x="${c*100+9}" y="${r*100+9}" width="82" height="82" rx="10" style="fill:${col}" opacity=".9"/><text x="${c*100+50}" y="${r*100+66}" text-anchor="middle">${esc(letter)}</text></g>`;
+const lineSVG=(l,col,cls='')=>{const [x1,y1,x2,y2]=ends(l);return `<line class="ln ${cls}" pathLength="100" stroke-dasharray="100" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${col}"/>`};
+
+function drawHero(){
+  const n=3,cols=pc();$('heroBoard').innerHTML=gridSVG(n,'h');
+  const own=[[0,0,0],[0,1,0],[1,0,1]],ls=['h0,0','h1,0','v0,0','v0,1','h0,1','h1,1','v0,2','h2,0','v1,0','v1,1','h2,2','v2,3'];
+  $('hbx').innerHTML=own.map(([r,c,p])=>boxSVG(r,c,cols[p],p?'B':'A')).join('');
+  $('hln').innerHTML=ls.map((l,i)=>lineSVG(l,cols[i%2])).join('');
+}
+const letters=()=>{let a=G.p.map(p=>(p.name.trim()[0]||'?').toUpperCase());if(a[0]===a[1])a=['1','2'];return a};
+function drawGrid(newLine){
+  const cols=pc(),L=letters(),n=G.n;
+  $('bbx').innerHTML=ST.owner.map((o,i)=>o<0?'':boxSVG(Math.floor(i/n),i%n,cols[o],L[o],newLine&&ST.lastGot.some(([r,c])=>r*n+c===i)?'new':'')).join('');
+  const last=G.moves.length?G.moves[G.moves.length-1].l:null;
+  $('bln').innerHTML=[...ST.lines].map(([l,p])=>lineSVG(l,cols[p],(l===last?'last ':'')+(l===newLine?'new':''))).join('');
+  drawHover();
+}
+function drawHover(){
+  const ok=hoverL&&!ST.lines.has(hoverL)&&!busy&&!G.over&&!phoneTurn();
+  $('bhv').innerHTML=ok?(()=>{const [x1,y1,x2,y2]=ends(hoverL);return `<line class="hover" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${pc()[ST.turn]}"/>`})():'';
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  const cols=pc();
+  $('names').innerHTML=`<div class="field prow"><span class="dot" style="background:${cols[0]}"></span><input type="text" id="n0" data-i="0" maxlength="14" autocomplete="off" aria-label="Player 1 name" value="${esc(S.names[0])}"></div>`+
+    (S.vs?`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><span class="phoneName">Phone ${ICON}</span></div>`
+         :`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><input type="text" id="n1" data-i="1" maxlength="14" autocomplete="off" aria-label="Player 2 name" value="${esc(S.names[1])}"></div>`);
+  $('levelRow').hidden=!S.vs;
+  drawHero();
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g){const st=replay(g);$('resumeInfo').textContent=`${g.p[0].name} ${st.score[0]}, ${g.p[1].name} ${st.score[1]} on the ${g.n} × ${g.n} grid.`}
+}
+for(const seg of document.querySelectorAll('.seg'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;save();drawSetup();
+};
+$('names').oninput=e=>{const i=+e.target.dataset.i;S.names[i]=e.target.value.trim()||'Player '+(i+1);save()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved game will be lost.','New game',newMatch);else newMatch()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- game ---- */
+const name=i=>G.p[i].name;
+const phoneTurn=()=>!G.over&&G.p[ST.turn].kind===1;
+function newMatch(){
+  stopPhone();$('end').hidden=true;
+  G={p:[{name:S.names[0]||'Player 1',kind:0},S.vs?{name:'Phone',kind:1}:{name:S.names[1]||'Player 2',kind:0}],
+     level:S.level,n:S.size,moves:[],first:0,over:false,wins:[0,0,0]};
+  enter(`${esc(name(0))} goes first.`);
+}
+function nextGame(){
+  stopPhone();$('end').hidden=true;
+  Object.assign(G,{n:G.n,moves:[],first:1-G.first,over:false});
+  enter(`${esc(name(G.first))} goes first.`);
+}
+function enter(msg){
+  busy=false;hoverL=null;ST=replay(G);
+  $('paper').innerHTML=gridSVG(G.n,'b');drawGrid();
+  setStatus(msg||`${esc(name(ST.turn))}'s turn.`);
+  draw();show('s-play');saveGame();queuePhone();
+}
+function setStatus(h){$('status').innerHTML=h}
+function draw(){
+  const cols=pc(),t=ST.turn;
+  $('turn').textContent=G.over?(ST.score[0]===ST.score[1]?"It's a draw":`${name(ST.score[0]>ST.score[1]?0:1)} wins!`):phoneTurn()?'Phone is thinking':`${name(t)}'s turn`;
+  $('info').textContent=`${G.n} × ${G.n}`+(G.p[1].kind?` · Phone: ${LEVELS[G.level]}`:'');
+  $('scores').innerHTML=G.p.map((p,i)=>`<div class="chip${i===t&&!G.over?' on':''}" style="--pc:${cols[i]}"><span class="nm"><span class="dot" style="background:${cols[i]}"></span>${esc(p.name)}${p.kind?ICON:''}</span><b aria-label="${ST.score[i]} boxes">${ST.score[i]}</b></div>`).join('');
+  $('undo').disabled=busy||G.over||!canUndo();
+  $('paper').classList.toggle('locked',busy||G.over||phoneTurn());
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function play(l,fromPhone){
+  if(!G||G.over||busy||$('s-play').hidden||ST.lines.has(l))return;
+  if(phoneTurn()!==!!fromPhone)return;
+  const p=ST.turn,seq=seqN;
+  G.moves.push({l,p});ST=replay(G);hoverL=null;
+  drawGrid(l);
+  const got=ST.lastGot.length;
+  if(ST.full){
+    G.over=true;const w=ST.score[0]===ST.score[1]?2:ST.score[0]>ST.score[1]?0:1;G.wins[w]++;
+    setStatus(w===2?'Every box is taken. It is a draw!':`Every box is taken. ${esc(name(w))} wins!`);
+    saveGame();draw();finish(w);return;
+  }
+  if(got){
+    setStatus(`${esc(name(p))} finished ${got===2?'two boxes':'a box'}! ${G.p[p].kind?'The phone goes':'Go'} again.`);
+    try{if(navigator.vibrate)navigator.vibrate(25)}catch(e){}
+  }else setStatus(G.p[ST.turn].kind?'Phone is thinking…':`${esc(name(ST.turn))}'s turn.`);
+  saveGame();draw();
+  if(seq===seqN)queuePhone();
+}
+const canUndo=()=>G.moves.some(m=>!G.p[m.p].kind);
+function undo(){
+  if(!G||G.over||busy||!canUndo())return;
+  stopPhone();
+  /* against the phone, take back the phone's moves and your own last line */
+  let m;do{m=G.moves.pop()}while(G.p[m.p].kind&&G.moves.length);
+  ST=replay(G);drawGrid();saveGame();
+  setStatus(`Took back a line. ${esc(name(ST.turn))}'s turn.`);draw();queuePhone();
+}
+$('undo').onclick=undo;
+
+/* ---- input: tap near a line ---- */
+function lineAt(e){
+  const svg=$('paper').querySelector('svg');if(!svg)return null;
+  const m=svg.getScreenCTM();if(!m)return null;
+  const x=(e.clientX-m.e)/m.a,y=(e.clientY-m.f)/m.d;
+  let best=null,bd=1e9;
+  for(const l of allLines(G.n)){
+    if(ST.lines.has(l))continue;
+    const [x1,y1,x2,y2]=ends(l);
+    const t=Math.max(0,Math.min(1,((x-x1)*(x2-x1)+(y-y1)*(y2-y1))/1e4));
+    const d=Math.hypot(x-(x1+t*(x2-x1)),y-(y1+t*(y2-y1)));
+    if(d<bd){bd=d;best=l}
+  }
+  return bd<46?best:null;
+}
+$('paper').addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse'||!G||G.over||busy||phoneTurn())return;
+  const l=lineAt(e);if(l!==hoverL){hoverL=l;drawHover()}
+});
+$('paper').addEventListener('pointerleave',()=>{hoverL=null;if(G&&ST)drawHover()});
+$('paper').addEventListener('click',e=>{const l=lineAt(e);if(l)play(l,false)});
+
+/* ---- the phone's player ---- */
+function queuePhone(){
+  clearTimeout(phoneT);
+  if(!G||G.over||busy||!phoneTurn()||$('s-play').hidden)return;
+  const seq=seqN;
+  phoneT=setTimeout(()=>{if(seq===seqN&&phoneTurn())play(think(),true)},ST.lastGot.length&&G.p[G.moves[G.moves.length-1].p].kind?450:700);
+}
+function think(){
+  const n=G.n,drawn=new Set(ST.lines.keys()),lv=G.level;
+  const cnt=(r,c,set)=>sidesOf(r,c).filter(s=>set.has(s)).length;
+  const free=allLines(n).filter(l=>!drawn.has(l));
+  const closes=(l,set)=>boxesOf(l,n).filter(([r,c])=>cnt(r,c,set)===3).length;
+  const caps=free.filter(l=>closes(l,drawn));
+  const safe=free.filter(l=>boxesOf(l,n).every(([r,c])=>cnt(r,c,drawn)<2));
+  if(lv===0){
+    if(caps.length&&Math.random()<.6)return pick(caps);
+    if(safe.length&&Math.random()<.5)return pick(safe);
+    return pick(free);
+  }
+  if(caps.length)return pick(caps);
+  if(safe.length)return pick(safe);
+  if(lv===1)return pick(free);
+  /* hard: every move gives boxes away now, so give away the fewest */
+  let best=[],bn=1e9;
+  for(const l of free){
+    const set=new Set(drawn);set.add(l);let given=0;
+    for(;;){const c=allLines(n).find(x=>!set.has(x)&&closes(x,set));if(!c)break;given+=closes(c,set);set.add(c)}
+    if(given<bn){bn=given;best=[l]}else if(given===bn)best.push(l);
+  }
+  return pick(best);
+}
+
+/* ---- end of a game ---- */
+function finish(w){
+  const cols=pc();
+  let h=w<2
+    ?`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" style="fill:${cols[w]}" stroke="rgba(0,0,0,.45)" stroke-width="5"/><polygon transform="scale(.62) translate(-50 -52)" points="50,8 61,38 93,38 67,57 77,89 50,70 23,89 33,57 7,38 39,38" fill="#ffd60a" stroke="rgba(0,0,0,.4)" stroke-width="5"/></svg><h2 id="eTitle">${esc(name(w))} wins!</h2><p class="muted">${ST.score[w]} boxes to ${ST.score[1-w]}.</p>`
+    :`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><rect x="-44" y="-30" width="42" height="60" rx="8" style="fill:${cols[0]}"/><rect x="2" y="-30" width="42" height="60" rx="8" style="fill:${cols[1]}"/></svg><h2 id="eTitle">It's a draw</h2><p class="muted">${ST.score[0]} boxes each.</p>`;
+  h+=`<table><thead><tr><th>Games won</th><th class="num">Wins</th></tr></thead><tbody>`+
+    [0,1].map(i=>`<tr><td><span class="dot" style="background:${cols[i]}"></span>${esc(name(i))}</td><td class="num">${G.wins[i]}</td></tr>`).join('')+
+    (G.wins[2]?`<tr><td>Draws</td><td class="num">${G.wins[2]}</td></tr>`:'')+`</tbody></table>`;
+  h+=`<div class="row-btns"><button id="again">Play again</button><button class="ghost" id="look">See the grid</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  h+=`<p class="muted" style="margin-top:10px">${esc(name(1-G.first))} goes first next game.</p>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:900);
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again')nextGame();
+    else if(e.target.id==='look'){$('end').hidden=true;$('restart').focus()}
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('restart').onclick=()=>{
+  if(G.over)nextGame();
+  else if(G.moves.length)ask('Start a new game?','The lines on the grid will be lost. The games won stay.','New game',nextGame);
+  else nextGame();
+};
+$('menu').onclick=()=>toSetup();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queuePhone()});
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
