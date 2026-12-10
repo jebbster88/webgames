@@ -13,6 +13,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Dots and Boxes | `dots-and-boxes/` | https://jebbster88.github.io/webgames/dots-and-boxes/ |
 | Chase the Face (word guessing) | `chase-the-face/` | https://jebbster88.github.io/webgames/chase-the-face/ |
 | Maths Sprint (maths practice) | `maths-sprint/` | https://jebbster88.github.io/webgames/maths-sprint/ |
+| Depth Charge (sea battle) | `depth-charge/` | https://jebbster88.github.io/webgames/depth-charge/ |
 
 ## Layout
 
