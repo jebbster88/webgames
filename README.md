@@ -9,6 +9,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Codebreaker (Mastermind) | `codebreaker/` | https://jebbster88.github.io/webgames/codebreaker/ |
 | Pairs (memory cards) | `pairs/` | https://jebbster88.github.io/webgames/pairs/ |
 | Snakes and Ladders | `snakes-and-ladders/` | https://jebbster88.github.io/webgames/snakes-and-ladders/ |
+| Four in a Row | `four-in-a-row/` | https://jebbster88.github.io/webgames/four-in-a-row/ |
 
 ## Layout
 
