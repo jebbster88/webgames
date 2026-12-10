@@ -58,6 +58,10 @@ Put a rule in `shared/theme.css` only if every game needs it. A game can overrid
 
 All games share one origin, so they also share one cache store. `shared/sw-core.js` names each cache `webgames-<game>-v<VERSION>`, and it deletes only old caches with the same game's prefix. Do not change this to delete every other cache, because that would delete the other games' offline copies.
 
+## Tools
+
+`tools/phonics/` builds the sound-button word list for Chase the Face. See its README.
+
 ## Local testing
 
 ```bash
