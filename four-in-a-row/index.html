@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four in a Row</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, tactile, family table game (sister to Codebreaker, Pairs and Snakes and Ladders).
+   IDEA: an upright plastic frame with round holes; chunky counters drop down the slots.
+   PICTURE: the frame itself; counters fall behind the frame and bounce as they land.
+   COLOUR and TYPE: dark board plastic frame, bright counters, warm table ground; Rubik.
+   LAYOUT: one centred column; players on top, frame fills the screen, buttons below. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(10px,2vw,28px)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;flex:none}
+.prow{justify-content:flex-start;gap:8px}.prow .dot{margin:0 2px 0 0}.prow input{flex:1;width:auto}
+.prow .phoneName{flex:1;display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.prow .phoneName svg{width:20px;height:20px}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
+.hero{background:linear-gradient(180deg,var(--board2),var(--board));border-radius:20px;padding:14px;margin:12px 0 4px;display:flex;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.3)}
+.hero .mb{width:min(300px,72vw)}
+.hero svg{display:block;width:100%;height:auto;overflow:visible}
+#levelRow[hidden]{display:none}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Four in a Row</h1>
+  <p class="muted">Take turns to drop a counter into the frame. The first player to get four of their colour in a line wins. The line can go across, up and down, or diagonally.</p>
+  <div class="hero" aria-hidden="true"><div class="mb" id="heroBoard"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="cards">
+  <div class="card">
+    <div class="field col"><span>Play against</span><div class="seg" data-k="vs"><button data-v="0">Another person</button><button data-v="1">The phone</button></div></div>
+    <div id="names"></div>
+    <div class="field col" id="levelRow"><span>Phone level</span><div class="seg" data-k="level"><button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button></div></div>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+    <div class="field col"><span>Counter speed</span><div class="seg" data-k="fast"><button data-v="0">Relaxed</button><button data-v="1">Quick</button></div></div>
+  </div>
+  </div>
+  <button class="big" id="go">Start game</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings and a game in progress are remembered on this device. Players take turns to go first.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "scores" "tbl" "status" "dock"}
+.top{grid-area:top;display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.top h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .muted{white-space:nowrap}
+.scores{grid-area:scores;display:flex;gap:6px;margin-bottom:6px}
+.chip{flex:1 1 0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:12px;background:var(--card);border:2px solid transparent;font-size:15px;transition:border-color .2s}
+.chip.on{border-color:var(--pc);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 30%,transparent)}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center}
+.chip .nm svg{width:15px;height:15px;margin-left:5px;flex:none;opacity:.8}
+.chip b{font-variant-numeric:tabular-nums;font-size:18px}
+/* in portrait the frame sits low, near the thumb */
+.table{grid-area:tbl;display:grid;place-items:end center;min-height:0;container-type:size}
+/* the frame is 720 x 745 user units, so keep that shape inside the space we have */
+.frame{width:min(100cqw,calc(100cqh * 720 / 745));aspect-ratio:720/745;touch-action:manipulation;cursor:pointer;-webkit-user-select:none;user-select:none}
+.frame svg{display:block;width:100%;height:100%;overflow:visible}
+.frame:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:12px}
+.frame.locked{cursor:default}
+.status{grid-area:status;min-height:3em;text-align:center;font-weight:600;margin:8px 0 0;text-wrap:balance}
+.dock{grid-area:dock;padding:4px 0 calc(14px + env(safe-area-inset-bottom))}
+.dock .row-btns{margin-top:4px}
+.dock .row-btns button{font-size:14px;min-height:44px}
+/* counters */
+.ring{fill:none;stroke:var(--hole);stroke-width:7;opacity:0}
+.mark{fill:var(--hole);opacity:0}
+.pc.last .mark{opacity:.45}
+.over .pc{transition:opacity .4s}
+.over .pc:not(.win){opacity:.4}
+.pc.win .ring{opacity:.9}
+.pc.win .face{animation:pulse 1s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{to{transform:scale(.9)}}
+.ghost{transition:opacity .15s}
+.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (min-width:600px) and (min-aspect-ratio:5/4){
+  .play{padding-block:16px;grid-template-columns:minmax(220px,300px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:clamp(14px,2vw,28px);
+    grid-template-areas:"top tbl" "scores tbl" "status tbl" "dock tbl"}
+  .top{flex-direction:column;align-items:flex-start;gap:2px;margin:0 0 14px}
+  .top h2{white-space:normal}
+  .scores{flex-direction:column}.chip{flex:none;padding:10px 12px}
+  .status{align-self:end;text-align:start;margin:0 0 12px}
+  .dock{padding-bottom:env(safe-area-inset-bottom)}
+  .table{place-items:center}
+}
+@media (min-width:900px){.top h2{font-size:28px}.chip{font-size:17px}.chip b{font-size:22px}.status{font-size:18px}}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><h2 id="turn">Your turn</h2><span class="muted" id="info"></span></div>
+  <div class="scores" id="scores"></div>
+  <div class="table"><div class="frame" id="frame" tabindex="0" role="application" aria-label="Game frame. Tap a column to drop a counter. Or use the arrow keys, then Enter."></div></div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="dock">
+    <div class="row-btns"><button class="ghost" id="undo">Undo</button><button class="ghost" id="restart">New game</button><button class="ghost" id="menu">Settings</button></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">The game in progress will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const COLS=7,ROWS=6;
+
+/* ---- players ---- */
+const EXTRA=['#4cc9f0','#ff5d8f','#8ac926','#a78bfa'];
+/* player 1 takes the scheme's accent; skip any extra colour too close to it */
+const pc=()=>{const s=SCHEMES.find(x=>x[0]===document.documentElement.dataset.scheme)||SCHEMES[0];return ['var(--acc)',...EXTRA.filter((_,i)=>i!==s[11])].slice(0,2)};
+const ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="11" y="1" width="2" height="4"/><rect x="4" y="5" width="16" height="12" rx="3"/><circle cx="9" cy="11" r="1.8" style="fill:var(--card)"/><circle cx="15" cy="11" r="1.8" style="fill:var(--card)"/><rect x="7" y="18" width="10" height="5" rx="1.5"/><rect x="1" y="9" width="2" height="5" rx="1"/><rect x="21" y="9" width="2" height="5" rx="1"/></svg>';
+const LEVELS=['Easy','Medium','Hard'];
+
+let S={vs:0,level:1,names:['Player 1','Player 2'],fast:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem('fourrow-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('fourrow-settings',JSON.stringify(S))}catch(e){}};
+let G=null,busy=false,phoneT=null,dropSeq=0;
+const saveGame=()=>{try{if(G&&!G.over&&G.moves.length)localStorage.setItem('fourrow-game',JSON.stringify(G));else localStorage.removeItem('fourrow-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('fourrow-game')||'null');return g&&Array.isArray(g.moves)&&g.moves.length&&!g.over?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+const inGame=()=>G&&!G.over&&G.moves.length>0;
+function stopPhone(){clearTimeout(phoneT);phoneT=null;dropSeq++;busy=false}
+function toSetup(){
+  stopPhone();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+
+/* ---- drawing the frame (100 user units per hole) ---- */
+const X=c=>c*100+50, Y=r=>(ROWS-1-r)*100+50, GHOST_Y=-62;
+function frameSVG(id){
+  let holes='',rims='';
+  for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++){
+    holes+=`<circle cx="${X(c)}" cy="${Y(r)}" r="40" fill="#000"/>`;
+    rims+=`<circle cx="${X(c)}" cy="${Y(r)}" r="41" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="5"/><path d="M${X(c)-33} ${Y(r)+25}a41 41 0 0 0 66 0" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="4"/>`;
+  }
+  return `<svg viewBox="-10 -115 720 745" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <mask id="${id}m"><rect x="0" y="0" width="700" height="600" rx="28" fill="#fff"/>${holes}</mask>
+ <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--board2)"/><stop offset="1" style="stop-color:var(--board)"/></linearGradient>
+</defs>
+<rect x="-6" y="598" width="712" height="24" rx="10" style="fill:var(--deep)"/>
+<rect x="8" y="8" width="684" height="584" rx="22" style="fill:var(--hole)"/>
+<g id="${id}p"></g>
+<rect x="0" y="0" width="700" height="600" rx="28" fill="url(#${id}g)" mask="url(#${id}m)"/>
+<rect x="1.5" y="1.5" width="697" height="597" rx="27" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/>
+${rims}
+<g id="${id}ghost" class="ghost" opacity="0"></g>
+</svg>`;
+}
+const counter=(col,cls='')=>`<g class="pc ${cls}"><g class="face"><circle r="43" style="fill:${col}"/><circle r="30" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="5"/><circle cx="-14" cy="-16" r="9" fill="#fff" opacity=".35"/><circle class="ring" r="22"/><circle class="mark" r="8"/></g></g>`;
+const setT=(el,x,y)=>el.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+
+/* hero: a finished game with a diagonal four */
+function drawHero(){
+  $('heroBoard').innerHTML=frameSVG('h');
+  /* each column from the bottom up; player 1 has the diagonal from column 1 to column 4 */
+  const cols=pc(),stacks=[[0],[1,0],[1,1,0],[1,0,1,0],[0,1],[],[1]];
+  let out='';
+  stacks.forEach((st,c)=>st.forEach((p,r)=>{
+    out+=counter(cols[p],p===0&&r===c?'win':'').replace('<g class="pc ','<g transform="translate('+X(c)+' '+Y(r)+')" class="pc ');
+  }));
+  $('hp').innerHTML=out;
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  drawSchemes();
+  for(const seg of document.querySelectorAll('.seg')){
+    const k=seg.dataset.k;
+    for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[k]));
+  }
+  const cols=pc();
+  $('names').innerHTML=`<div class="field prow"><span class="dot" style="background:${cols[0]}"></span><input type="text" id="n0" data-i="0" maxlength="14" autocomplete="off" aria-label="Player 1 name" value="${esc(S.names[0])}"></div>`+
+    (S.vs?`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><span class="phoneName">Phone ${ICON}</span></div>`
+         :`<div class="field prow"><span class="dot" style="background:${cols[1]}"></span><input type="text" id="n1" data-i="1" maxlength="14" autocomplete="off" aria-label="Player 2 name" value="${esc(S.names[1])}"></div>`);
+  $('levelRow').hidden=!S.vs;
+  drawHero();
+  const g=loadGame();
+  $('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`${g.p[0].name} against ${g.p[1].name}${g.p[1].kind?' ('+LEVELS[g.level]+')':''}, ${g.moves.length} counters in.`;
+}
+for(const seg of document.querySelectorAll('.seg'))seg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S[seg.dataset.k]=+b.dataset.v;save();drawSetup();
+};
+$('names').oninput=e=>{const i=+e.target.dataset.i;S.names[i]=e.target.value.trim()||'Player '+(i+1);save()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved game will be lost.','New game',newMatch);else newMatch()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+
+/* ---- game state ---- */
+const turn=()=>(G.first+G.moves.length)%2;
+const name=i=>G.p[i].name;
+const phoneTurn=()=>G.p[turn()].kind===1;
+function grid(){const g=Array.from({length:COLS},()=>[]);G.moves.forEach((c,k)=>g[c].push((G.first+k)%2));return g}
+/* every line of 4 or more through (c,r) for player p */
+function lineAt(g,c,r,p){
+  let out=[];
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+    const cells=[[c,r]];
+    for(const s of [1,-1])for(let k=1;k<4;k++){const x=c+dx*k*s,y=r+dy*k*s;if(g[x]&&g[x][y]===p)cells.push([x,y]);else break}
+    if(cells.length>=4)out=out.concat(cells);
+  }
+  return out.length?out:null;
+}
+function newMatch(){
+  stopPhone();$('end').hidden=true;
+  G={p:[{name:S.names[0]||'Player 1',kind:0},S.vs?{name:'Phone',kind:1}:{name:S.names[1]||'Player 2',kind:0}],
+     level:S.level,moves:[],first:0,over:false,winner:-1,line:null,score:[0,0,0],cursor:3};
+  enter(`${esc(name(0))} goes first.`);
+}
+function nextGame(){
+  stopPhone();$('end').hidden=true;
+  Object.assign(G,{moves:[],first:1-G.first,over:false,winner:-1,line:null,cursor:3});
+  enter(`${esc(name(G.first))} goes first.`);
+}
+function enter(msg){
+  busy=false;
+  $('frame').innerHTML=frameSVG('b');
+  drawPieces();
+  setStatus(msg||(G.over?'':`${esc(name(turn()))}'s turn.`));
+  draw();show('s-play');saveGame();queuePhone();
+}
+function drawPieces(){
+  const cols=pc(),h=Array(COLS).fill(0),win=new Set((G.line||[]).map(([c,r])=>c+','+r));
+  $('bp').innerHTML=G.moves.map((c,k)=>{
+    const r=h[c]++,last=k===G.moves.length-1;
+    return counter(cols[(G.first+k)%2],(win.has(c+','+r)?'win ':'')+(last&&!G.over?'last':'')).replace('<g class="pc ',`<g transform="translate(${X(c)} ${Y(r)})" data-k="${k}" class="pc `);
+  }).join('');
+  $('frame').firstElementChild.classList.toggle('over',!!G.over&&G.winner<2);
+}
+function setStatus(h){$('status').innerHTML=h}
+function draw(){
+  const cols=pc(),t=turn(),phone=phoneTurn();
+  $('turn').textContent=G.over?(G.winner===2?"It's a draw":`${name(G.winner)} wins!`):phone?'Phone is thinking':`${name(t)}'s turn`;
+  $('info').textContent=G.p[1].kind?`Phone: ${LEVELS[G.level]}`:'Pass and play';
+  $('scores').innerHTML=G.p.map((p,i)=>`<div class="chip${i===t&&!G.over?' on':''}" style="--pc:${cols[i]}"><span class="nm"><span class="dot" style="background:${cols[i]}"></span>${esc(p.name)}${p.kind?ICON:''}</span><b aria-label="${G.score[i]} wins">${G.score[i]}</b></div>`).join('');
+  $('undo').disabled=busy||G.over||!canUndo();
+  $('frame').classList.toggle('locked',busy||G.over||phone);
+  drawGhost();
+}
+/* the counter held above the frame, ready to drop */
+function drawGhost(){
+  const gh=$('bghost');if(!gh)return;
+  const show=!G.over&&!busy&&!phoneTurn();
+  if(show){
+    if(!gh.firstChild||gh.dataset.p!==String(turn())){gh.innerHTML=counter(pc()[turn()]);gh.dataset.p=turn()}
+    setT(gh.firstChild,X(G.cursor),GHOST_Y);
+  }
+  gh.setAttribute('opacity',show?'.92':'0');
+}
+
+/* ---- animation ---- */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function tween(ms,fn){return new Promise(res=>{
+  if(reduce.matches||ms<=0||document.hidden){fn(1);res();return}
+  const t0=performance.now(),f=now=>{const t=Math.min(1,(now-t0)/ms);fn(t);t<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)})}
+/* fall under gravity from the ghost row, then two small bounces */
+async function fall(el,c,r){
+  const y0=GHOST_Y,y1=Y(r),x=X(c),rows=(y1-y0)/100,k=S.fast?.6:1;
+  await tween(k*125*Math.sqrt(rows),t=>setT(el,x,y0+(y1-y0)*t*t));
+  const b1=Math.min(26,5*rows);
+  await tween(k*150,t=>setT(el,x,y1-b1*4*t*(1-t)));
+  await tween(k*90,t=>setT(el,x,y1-b1*.3*4*t*(1-t)));
+  setT(el,x,y1);
+}
+
+/* ---- playing a counter ---- */
+async function drop(c,fromPhone){
+  if(!G||G.over||busy||$('s-play').hidden)return;
+  if(phoneTurn()!==!!fromPhone)return;
+  const g=grid(),r=g[c].length;
+  if(r>=ROWS){shake();setStatus(`That column is full. ${esc(name(turn()))}, pick another one.`);return}
+  const seq=++dropSeq,p=turn();
+  busy=true;G.cursor=c;draw();
+  if(fromPhone){
+    /* show the phone's counter sliding along to its column first */
+    const gh=$('bghost');gh.innerHTML=counter(pc()[p]);gh.dataset.p='';
+    const x0=X(3);setT(gh.firstChild,x0,GHOST_Y);gh.setAttribute('opacity','.92');
+    await tween(S.fast?120:220,t=>setT(gh.firstChild,x0+(X(c)-x0)*(1-(1-t)*(1-t)),GHOST_Y));
+    await wait(S.fast?40:90);
+    if(seq!==dropSeq)return;
+  }
+  $('bghost').setAttribute('opacity','0');
+  for(const el of $('bp').querySelectorAll('.last'))el.classList.remove('last');
+  const wrap=document.createElementNS('http://www.w3.org/2000/svg','g');
+  wrap.innerHTML=counter(pc()[p],'last');const el=wrap.firstChild;
+  el.dataset.k=G.moves.length;setT(el,X(c),GHOST_Y);$('bp').appendChild(el);
+  await fall(el,c,r);
+  if(seq!==dropSeq)return; /* the game was left or restarted mid-drop */
+  G.moves.push(c);g[c].push(p);
+  const line=lineAt(g,c,r,p);
+  if(line){
+    G.over=true;G.winner=p;G.line=line;G.score[p]++;
+    setStatus(`${esc(name(p))} got four in a row!`);
+    try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catch(e){}
+  }else if(G.moves.length===COLS*ROWS){
+    G.over=true;G.winner=2;G.score[2]++;setStatus('The frame is full. Nobody got four in a row.');
+  }else{
+    const n=turn();
+    setStatus(G.p[n].kind?'Phone is thinking…':`${esc(name(n))}'s turn.`);
+  }
+  busy=false;saveGame();
+  if(G.over){drawPieces();draw();finish()}else{draw();queuePhone()}
+}
+function shake(){const f=$('frame');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake')}
+
+const canUndo=()=>G.moves.some((_,k)=>!G.p[(G.first+k)%2].kind);
+function undo(){
+  if(!G||G.over||busy||!canUndo())return;
+  stopPhone();
+  /* against the phone, take back the phone's reply and your own last counter */
+  let k;
+  do{G.moves.pop();k=G.moves.length}while(G.p[(G.first+k)%2].kind&&G.moves.length);
+  G.cursor=3;drawPieces();saveGame();
+  setStatus(`Took back a move. ${esc(name(turn()))}'s turn.`);draw();queuePhone();
+}
+$('undo').onclick=undo;
+
+/* ---- input: tap a column, or arrow keys and Enter ---- */
+function colAt(e){
+  const svg=$('frame').querySelector('svg');if(!svg)return -1;
+  const m=svg.getScreenCTM();if(!m)return -1;
+  const x=(e.clientX-m.e)/m.a;
+  return Math.max(0,Math.min(COLS-1,Math.floor(x/100)));
+}
+$('frame').addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse'||!G||G.over||busy||phoneTurn())return;
+  const c=colAt(e);if(c>=0&&c!==G.cursor){G.cursor=c;drawGhost()}
+});
+$('frame').addEventListener('click',e=>{const c=colAt(e);if(c>=0)drop(c,false)});
+$('frame').addEventListener('keydown',e=>{
+  if(!G||G.over||busy||phoneTurn())return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();G.cursor=(G.cursor+(e.key==='ArrowLeft'?COLS-1:1))%COLS;drawGhost()}
+  else if(e.key==='Enter'||e.key===' '||e.key==='ArrowDown'){e.preventDefault();drop(G.cursor,false)}
+  else if(/^[1-7]$/.test(e.key)){e.preventDefault();drop(+e.key-1,false)}
+});
+
+/* ---- the phone's player ---- */
+function queuePhone(){
+  clearTimeout(phoneT);
+  if(!G||G.over||busy||!phoneTurn()||$('s-play').hidden)return;
+  const seq=dropSeq;
+  phoneT=setTimeout(async()=>{
+    const t0=performance.now(),c=think(grid(),turn(),G.level);
+    await wait(Math.max(0,(S.fast?300:650)-(performance.now()-t0)));
+    if(seq===dropSeq&&G&&!G.over)drop(c,true);
+  },60);
+}
+const ORDER=[3,2,4,1,5,0,6];
+const WINDOWS=[];
+for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++)for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+  const ce=c+dx*3,re=r+dy*3;if(ce<COLS&&re>=0&&re<ROWS)WINDOWS.push([0,1,2,3].map(k=>(c+dx*k)*ROWS+r+dy*k));
+}
+/* g: grid of columns; me: 0 or 1; level 0 easy, 1 medium, 2 hard. Returns a column. */
+function think(g,me,level){
+  const b=new Int8Array(COLS*ROWS),h=new Int8Array(COLS);
+  g.forEach((col,c)=>{col.forEach((p,r)=>b[c*ROWS+r]=p+1);h[c]=col.length});
+  const ME=me+1,OP=2-me;
+  let filled=g.reduce((s,col)=>s+col.length,0);
+  const valid=()=>ORDER.filter(c=>h[c]<ROWS);
+  const wins=(c,v)=>{
+    const r=h[c];
+    for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+      let n=1;
+      for(const s of [1,-1])for(let k=1;k<4;k++){const x=c+dx*k*s,y=r+dy*k*s;if(x>=0&&x<COLS&&y>=0&&y<ROWS&&b[x*ROWS+y]===v)n++;else break}
+      if(n>=4)return true;
+    }
+    return false;
+  };
+  const pick=a=>a[Math.floor(Math.random()*a.length)];
+  const moves=valid();
+
+  if(level===0){
+    /* easy: often takes a win, sometimes blocks, otherwise plays loosely towards the middle */
+    const w=moves.filter(c=>wins(c,ME));if(w.length&&Math.random()<.8)return w[0];
+    const bl=moves.filter(c=>wins(c,OP));if(bl.length&&Math.random()<.5)return bl[0];
+    const wt=[1,2,3,4,3,2,1],bag=[];for(const c of moves)for(let i=0;i<wt[c];i++)bag.push(c);
+    return pick(bag);
+  }
+
+  const evaluate=v=>{
+    const o=3-v;let s=0;
+    for(let r=0;r<ROWS;r++){const x=b[3*ROWS+r];if(x===v)s+=3;else if(x===o)s-=3}
+    for(const w of WINDOWS){
+      let a=0,d=0;for(const i of w){const x=b[i];if(x===v)a++;else if(x===o)d++}
+      if(a&&d)continue;
+      if(a===3)s+=6;else if(a===2)s+=2;else if(d===3)s-=6;else if(d===2)s-=2;
+    }
+    return s;
+  };
+  const WIN=1e6;let deadline=Infinity,nodes=0;
+  const TIMEOUT={};
+  function negamax(depth,alpha,beta,v,ply){
+    if((++nodes&1023)===0&&performance.now()>deadline)throw TIMEOUT;
+    if(filled===COLS*ROWS)return 0;
+    for(const c of ORDER)if(h[c]<ROWS&&wins(c,v))return WIN-ply;
+    if(depth===0)return evaluate(v);
+    let best=-Infinity;
+    for(const c of ORDER){
+      if(h[c]>=ROWS)continue;
+      b[c*ROWS+h[c]]=v;h[c]++;filled++;
+      let s;try{s=-negamax(depth-1,-beta,-alpha,3-v,ply+1)}finally{h[c]--;b[c*ROWS+h[c]]=0;filled--}
+      if(s>best)best=s;if(best>alpha)alpha=best;if(alpha>=beta)break;
+    }
+    return best;
+  }
+  function root(depth){
+    let best=-Infinity,bestMoves=[];
+    for(const c of moves){
+      if(wins(c,ME))return {moves:[c],score:WIN};
+      b[c*ROWS+h[c]]=ME;h[c]++;filled++;
+      let s;try{s=-negamax(depth-1,-Infinity,-best+1,OP,1)}finally{h[c]--;b[c*ROWS+h[c]]=0;filled--}
+      if(s>best){best=s;bestMoves=[c]}else if(s===best)bestMoves.push(c);
+    }
+    return {moves:bestMoves,score:best};
+  }
+  if(level===1)return pick(root(4).moves);
+  /* hard: search deeper and deeper until the time runs out; keep the last finished answer */
+  deadline=performance.now()+900;
+  let ans=root(2);
+  for(let d=3;d<=COLS*ROWS-filled;d++){
+    try{ans=root(d)}catch(e){if(e===TIMEOUT)break;throw e}
+    if(Math.abs(ans.score)>WIN/2)break;
+  }
+  return pick(ans.moves);
+}
+
+/* ---- end of a game ---- */
+function finish(){
+  const cols=pc(),w=G.winner;
+  let h=w<2
+    ?`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" style="fill:${cols[w]}" stroke="rgba(0,0,0,.45)" stroke-width="5"/><polygon transform="scale(.62) translate(-50 -52)" points="50,8 61,38 93,38 67,57 77,89 50,70 23,89 33,57 7,38 39,38" fill="#ffd60a" stroke="rgba(0,0,0,.4)" stroke-width="5"/></svg><h2 id="eTitle">${esc(name(w))} wins!</h2><p class="muted">Four in a row after ${G.moves.length} counters.</p>`
+    :`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle cx="-14" r="30" style="fill:${cols[0]}" stroke="rgba(0,0,0,.45)" stroke-width="4"/><circle cx="14" r="30" style="fill:${cols[1]}" stroke="rgba(0,0,0,.45)" stroke-width="4"/></svg><h2 id="eTitle">It's a draw</h2><p class="muted">The frame is full and nobody got four in a row.</p>`;
+  h+=`<table><thead><tr><th>Score</th><th class="num">Wins</th></tr></thead><tbody>`+
+    [0,1].map(i=>`<tr><td><span class="dot" style="background:${cols[i]}"></span>${esc(name(i))}</td><td class="num">${G.score[i]}</td></tr>`).join('')+
+    (G.score[2]?`<tr><td>Draws</td><td class="num">${G.score[2]}</td></tr>`:'')+`</tbody></table>`;
+  h+=`<div class="row-btns"><button id="again">Play again</button><button class="ghost" id="look">See the frame</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  h+=`<p class="muted" style="margin-top:10px">${esc(name(1-G.first))} goes first next game.</p>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:1100);
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again')nextGame();
+    else if(e.target.id==='look'){$('end').hidden=true;$('restart').focus()}
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('restart').onclick=()=>{
+  if(G.over)nextGame();
+  else if(inGame())ask('Start a new game?','The counters in the frame will be lost. The score stays.','New game',nextGame);
+  else nextGame();
+};
+$('menu').onclick=()=>toSetup();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queuePhone()});
+
+/* ---- colour scheme picker and install button: ../shared/theme.js ---- */
+function drawSchemes(){GameKit.drawSchemes()}
+GameKit.bindSchemes(()=>drawSetup());
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
