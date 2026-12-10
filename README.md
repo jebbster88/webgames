@@ -10,6 +10,9 @@ Live site: https://jebbster88.github.io/webgames/
 | Pairs (memory cards) | `pairs/` | https://jebbster88.github.io/webgames/pairs/ |
 | Snakes and Ladders | `snakes-and-ladders/` | https://jebbster88.github.io/webgames/snakes-and-ladders/ |
 | Four in a Row | `four-in-a-row/` | https://jebbster88.github.io/webgames/four-in-a-row/ |
+| Dots and Boxes | `dots-and-boxes/` | https://jebbster88.github.io/webgames/dots-and-boxes/ |
+| Chase the Face (word guessing) | `chase-the-face/` | https://jebbster88.github.io/webgames/chase-the-face/ |
+| Maths Sprint (maths practice) | `maths-sprint/` | https://jebbster88.github.io/webgames/maths-sprint/ |
 
 ## Layout
 
