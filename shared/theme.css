@@ -1,0 +1,38 @@
+/* Shared look for every game on this site.
+   Load it in <head> before the game's own <style>, so the game can override any rule.
+   Colours come from CSS variables that ../shared/theme.js sets from the chosen scheme.
+   VOICE: playful, tactile, family table game. TYPE: Rubik. GROUND: dark board plastic. */
+
+/* ---- base ---- */
+:root{color-scheme:dark;--bg:#0b1020;--ink:#e9eef6;--muted:#8e9ab3;--board:#18223d;--board2:#22304f;--hole:#070b16;--acc:#2ec4b6;--card:#141c33;--stock:#eef2f7;
+--onacc:var(--bg);--hi:color-mix(in srgb,var(--board2) 72%,var(--ink) 28%);--deep:color-mix(in srgb,var(--hole) 55%,#000);--edge:color-mix(in srgb,var(--board2) 60%,var(--muted) 40%)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1{font-size:34px;line-height:1.05;margin:4px 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;line-height:1.15;margin:0 0 6px;font-weight:800}
+p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:0;padding:0 16px;cursor:pointer;color:var(--onacc);background:var(--acc)}
+button.ghost{background:transparent;color:var(--ink);border:2px solid currentColor}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.screen[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---- setup screen: cards, fields, colour swatches, segmented buttons ---- */
+.setup .card{background:var(--card);border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+.field:last-child{border:0}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:var(--b);border:2px solid color-mix(in srgb,var(--muted) 45%,transparent);display:grid;place-items:center}
+.sw::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--a)}
+.sw[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* ---- inputs, buttons, tables, dialogs ---- */
+input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid color-mix(in srgb,var(--muted) 50%,transparent);background:transparent;color:var(--ink);padding:0 10px;width:9.5em}
+.big{width:100%;min-height:54px;font-size:18px;margin-top:4px}
+.row-btns{display:flex;gap:8px;margin-top:12px}.row-btns button{flex:1}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:10}
+.modal[hidden]{display:none}

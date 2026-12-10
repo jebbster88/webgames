@@ -5,71 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Codebreaker</title>
 <meta name="theme-color" content="#0b1020">
-<script>
-/* Colour schemes, shared with the other games on this site (same storage key). */
-window.SCHEMES=[
-/* id, name, bg, board, board2, hole, accent, ink, muted, card, stock, player colour to skip */
-['midnight','Midnight felt','#0b1020','#18223d','#22304f','#070b16','#2ec4b6','#e9eef6','#8e9ab3','#141c33','#eef2f7',0],
-['green','Card-room green','#0a1410','#15412d','#1d533a','#06100b','#e9dcb5','#eef2e6','#93a89a','#12261c','#f6f1e3',-1],
-['violet','Graphite violet','#0f1013','#1f2129','#2a2d38','#0a0b0d','#8b7cf6','#e7e7ee','#9a9cab','#191a20','#f3f2f8',3],
-['ice','Ink and ice','#090e13','#16232e','#1f303e','#060a0e','#7dd3fc','#e2edf3','#8ea3b1','#111b23','#eef5f8',0],
-['plum','Plum night','#140c17','#2c1733','#3a2043','#0d070f','#f472b6','#f2e6f0','#ab95a8','#1f1224','#f8f0f6',1],
-['mono','Mono','#0d0d0f','#1c1c20','#26262b','#08080a','#f1f1f1','#ececec','#9a9a9f','#17171a','#f5f5f5',-1]];
-window.applyScheme=function(id){
-  const s=SCHEMES.find(x=>x[0]===id)||SCHEMES[0],r=document.documentElement;
-  ['bg','board','board2','hole','acc','ink','muted','card','stock'].forEach((n,i)=>r.style.setProperty('--'+n,s[i+2]));
-  r.dataset.scheme=s[0];
-  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=s[2];
-  try{localStorage.setItem('game-scheme',s[0])}catch(e){}
-  return s;
-};
-(function(){let id='midnight';try{id=localStorage.getItem('game-scheme')||id}catch(e){}applyScheme(id)})();
-</script>
+<script src="../shared/theme.js"></script>
 
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
 <style>
 /* VOICE: playful, tactile, family table game.
    IDEA: the moulded plastic board with a hinged shield over the secret row.
    PICTURE: the board itself, rows of peg holes, the shield, the key-peg grids.
    COLOUR and TYPE: dark board plastic, bright peg colours, warm table ground; Rubik.
    LAYOUT: one centred column; board on top, palette and buttons pinned at the bottom. */
-:root{color-scheme:dark;--bg:#0b1020;--ink:#e9eef6;--muted:#8e9ab3;--board:#18223d;--board2:#22304f;--hole:#070b16;--acc:#2ec4b6;--card:#141c33;--stock:#eef2f7;
---onacc:var(--bg);--hi:color-mix(in srgb,var(--board2) 72%,var(--ink) 28%);--deep:color-mix(in srgb,var(--hole) 55%,#000);--edge:color-mix(in srgb,var(--board2) 60%,var(--muted) 40%)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 main{max-width:560px;margin:0 auto;padding:16px 14px 0}
-h1{font-size:34px;line-height:1.05;margin:4px 0 4px;font-weight:800;text-wrap:balance}
-h2{font-size:22px;line-height:1.15;margin:0 0 6px;font-weight:800}
-p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
-button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:0;padding:0 16px;cursor:pointer;color:var(--onacc);background:var(--acc)}
-button.ghost{background:transparent;color:var(--ink);border:2px solid currentColor}
-button:disabled{opacity:.35;cursor:default}
 button:focus-visible,.peg:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-.screen[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 
 <style>
-.setup .card{background:var(--card);border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 2px 0 rgba(0,0,0,.08)}
-.field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
-.field:last-child{border:0}
 .field.col{flex-direction:column;align-items:stretch;gap:8px}
-.swatches{display:flex;gap:8px;flex-wrap:wrap}
-.sw{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:var(--b);border:2px solid color-mix(in srgb,var(--muted) 45%,transparent);display:grid;place-items:center}
-.sw::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--a)}
-.sw[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
-.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid color-mix(in srgb,var(--muted) 50%,transparent);background:transparent;color:var(--ink);padding:0 10px;width:9.5em}
-.big{width:100%;min-height:54px;font-size:18px;margin-top:4px}
 .hero{display:flex;gap:6px;margin:10px 0 4px}
 </style>
 <section class="screen setup" id="s-setup">
@@ -110,7 +69,6 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;
 .palette{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px;justify-items:center;--p:min(48px,calc((100vw - 90px)/var(--n)))}
 .palette .peg{cursor:pointer}
 .palette .peg:disabled{opacity:.2}
-.row-btns{display:flex;gap:8px;margin-top:12px}.row-btns button{flex:1}
 </style>
 <section class="screen" id="s-set" hidden>
   <h2 id="setTitle">Set the secret code</h2>
@@ -156,7 +114,6 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;
 .result .row-btns{flex-wrap:wrap}.result .row-btns button{flex:1 1 140px}
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
 th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent);text-align:left}
-td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 <section class="screen" id="s-play" hidden>
   <div class="top"><h2 id="playTitle">Your turn</h2><span class="muted" id="playCount"></span></div>
@@ -175,8 +132,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 </main>
 
 <style>
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:10}
-.modal[hidden]{display:none}
 .modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:360px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
 .modal .row-btns{margin-top:16px}
 </style>
@@ -370,22 +325,12 @@ function drawResult(){
   on('toMenu',toSetup);
 }
 
-/* ---- colour scheme picker ---- */
-function drawSchemes(){
-  const cur=document.documentElement.dataset.scheme;
-  $('schemes').innerHTML=SCHEMES.map(s=>`<button class="sw" data-s="${s[0]}" style="--b:${s[3]};--a:${s[6]}" aria-label="${s[1]}" aria-pressed="${s[0]===cur}"></button>`).join('');
-  $('schemeName').textContent=(SCHEMES.find(s=>s[0]===cur)||SCHEMES[0])[1];
-}
-$('schemes').onclick=e=>{const b=e.target.closest('[data-s]');if(b){applyScheme(b.dataset.s);drawSetup()}};
+/* ---- colour scheme picker and install button: ../shared/theme.js ---- */
+function drawSchemes(){GameKit.drawSchemes()}
+GameKit.bindSchemes(()=>drawSetup());
 
 drawSetup();
-
-/* ---- installable app ---- */
-let deferred=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
-addEventListener('appinstalled',()=>{deferred=null;$('install').hidden=true});
-$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('install').hidden=true};
-if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+GameKit.installable();
 }
 </script>
 </body>

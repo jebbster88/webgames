@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games</title>
+<meta name="theme-color" content="#0b1020">
+<script src="shared/theme.js"></script>
+<link rel="icon" href="pairs/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/theme.css">
+<style>
+/* The landing page is not an app itself. Each game folder is its own installable app. */
+main{max-width:640px;margin:0 auto;padding:16px 14px 32px}
+.games{list-style:none;margin:14px 0;padding:0;display:grid;gap:12px}
+@media (min-width:600px){.games{grid-template-columns:1fr 1fr}}
+.game{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:18px;padding:14px;color:inherit;text-decoration:none;min-height:96px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.game:hover,.game:focus-visible{background:color-mix(in srgb,var(--card) 80%,var(--ink) 20%)}
+.game:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.game img{width:64px;height:64px;border-radius:16px;flex:none;box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.game b{display:block;font-size:18px;font-weight:800;line-height:1.2}
+.game span{display:block;color:var(--muted);font-size:14px;line-height:1.35;margin-top:2px}
+</style>
+</head>
+<body>
+<main class="setup">
+  <h1>Games</h1>
+  <p class="muted">Ad-free games for the family table. Open a game, then use its <b>Install as app</b> button or Chrome's menu → <b>Install app</b>. Each game installs as its own app.</p>
+
+  <ul class="games" id="games"></ul>
+
+  <div class="card">
+    <div class="field col" style="flex-direction:column;align-items:stretch;gap:8px">
+      <span>Colours: <b id="schemeName" style="font-weight:600"></b></span>
+      <div class="swatches" id="schemes"></div>
+    </div>
+  </div>
+  <p class="muted">The colours are shared by every game on this phone.</p>
+</main>
+<script>
+/* To list a new game, add its folder name here. Its name, description and icon come from its manifest. */
+const GAMES=['codebreaker','pairs','snakes-and-ladders'];
+
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const list=document.getElementById('games');
+list.innerHTML=GAMES.map(g=>`<li><a class="game" href="${g}/" id="g-${g}"><img src="${g}/icons/icon-192.png" alt=""><div><b>${esc(g)}</b><span></span></div></a></li>`).join('');
+for(const g of GAMES){
+  fetch(`${g}/manifest.webmanifest`).then(r=>r.json()).then(m=>{
+    const a=document.getElementById('g-'+g);
+    a.querySelector('b').textContent=m.name;
+    a.querySelector('span').textContent=m.description||'';
+  }).catch(()=>{});
+}
+
+GameKit.drawSchemes();
+GameKit.bindSchemes(()=>GameKit.drawSchemes());
+</script>
+</body>
+</html>
