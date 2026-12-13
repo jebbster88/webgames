@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ludo</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: playful, noisy, family table game (sister to the other games on this site).
+   IDEA: the classic cross-shaped board in four bright colours, with chunky counters and a big die.
+   PICTURE: the board itself; counters hop square by square; captured ones fly home.
+   COLOUR and TYPE: dark board plastic around a cream track, red, green, yellow and blue; Rubik.
+   LAYOUT: whose turn on top, the board fills the screen, the die and messages below. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(8px,2vw,24px)}
+.tok{transition:transform .12s ease-out}
+.tok .ring{fill:none;stroke:#fff;stroke-width:4;opacity:0}
+.tok.can{cursor:pointer}
+.tok.can .ring{opacity:1;animation:ring 1s ease-in-out infinite}
+@keyframes ring{50%{stroke-width:7;opacity:.5}}
+.tok.fly{transition:transform .45s cubic-bezier(.5,-.3,.5,1.3)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+.prow{justify-content:flex-start;gap:8px}.prow input{flex:1;width:auto;min-width:0}
+.prow .kind{flex:none}.prow .kind button{min-height:40px;font-size:13px;padding:0 8px}
+.prow .kind button svg{width:16px;height:16px;vertical-align:-3px}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.hero{display:flex;justify-content:center;margin:12px 0 4px}
+.hero .mb{width:min(250px,64vw)}
+.hero svg{display:block;width:100%;height:auto}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Ludo</h1>
+  <p class="muted">Roll a 6 to bring a counter out. Race all four of your counters round the board and up your colour to the middle. Land on someone else's counter to send it back home!</p>
+  <div class="hero" aria-hidden="true"><div class="mb" id="hero"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="cards">
+  <div class="card">
+    <div class="field col"><span>Players</span><div class="seg" data-k="n"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+    <div id="players"></div>
+    <p class="hint">Pass the phone round. Any seat can be played by the phone.</p>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Safe stars</span><div class="seg" data-k="stars"><button data-v="1">On</button><button data-v="0">Off</button></div><p class="hint">Nobody can be captured on a star or a start square.</p></div>
+    <div class="field col"><span>Bonus roll</span><div class="seg" data-k="bonus"><button data-v="1">On</button><button data-v="0">Off</button></div><p class="hint">Roll again after a capture, or after getting a counter home.</p></div>
+    <div class="field col"><span>Getting home</span><div class="seg" data-k="exact"><button data-v="1">Exact roll</button><button data-v="0">Any roll</button></div></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  </div>
+  <button class="big" id="go">Start game</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Names, settings and a game in progress are remembered on this device.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:10px;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+.top{display:flex;align-items:center;gap:10px}
+.top .badge{width:22px;height:22px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25)}
+.top h2{margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top button{min-height:36px;font-size:13px;padding:0 10px}
+.tbl{display:grid;place-items:center;min-height:0;container-type:size}
+.boardbox{width:min(100cqw,100cqh);aspect-ratio:1;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.boardbox svg{display:block;width:100%;height:100%}
+.dock{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.die{width:84px;height:84px;padding:0;border-radius:20px;background:#f6f1e3;border:5px solid var(--pc,var(--acc));box-shadow:0 5px 0 var(--deep);display:grid;place-items:center}
+.die svg{width:74%;height:74%}
+.die:disabled{opacity:1;filter:saturate(.6) brightness(.85)}
+.die.roll svg{animation:spin .5s linear}
+@keyframes spin{30%{transform:rotate(-25deg) scale(.9)}70%{transform:rotate(20deg) scale(1.05)}}
+.say{font-weight:600;margin:0;text-wrap:balance;min-height:3em;display:flex;align-items:center}
+@media (min-width:640px) and (min-aspect-ratio:5/4){
+  .play{grid-template-columns:minmax(0,1fr) minmax(220px,300px);grid-template-rows:auto minmax(0,1fr);column-gap:24px;padding-block:14px}
+  .top{grid-column:1/-1}
+  .dock{grid-template-columns:1fr;align-content:center;justify-items:center;text-align:center}
+  .die{width:110px;height:110px}
+}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><span class="badge" id="badge"></span><h2 id="turn">Red's turn</h2><button class="ghost" id="restart">New game</button><button class="ghost" id="menu">Settings</button></div>
+  <div class="tbl"><div class="boardbox" id="board" role="application" aria-label="Ludo board"></div></div>
+  <div class="dock">
+    <button class="die" id="die" aria-label="Roll the die"></button>
+    <p class="say" id="say" aria-live="polite"></p>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+th,td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">The game in progress will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const wait=ms=>new Promise(r=>setTimeout(r,reduce.matches?Math.min(ms,40):ms));
+const ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="11" y="1" width="2" height="4"/><rect x="4" y="5" width="16" height="12" rx="3"/><circle cx="9" cy="11" r="1.8" style="fill:var(--card)"/><circle cx="15" cy="11" r="1.8" style="fill:var(--card)"/><rect x="7" y="18" width="10" height="5" rx="1.5"/><rect x="1" y="9" width="2" height="5" rx="1"/><rect x="21" y="9" width="2" height="5" rx="1"/></svg>';
+
+/* ---- the board: a 15 x 15 grid, 40 units a square ----
+   Seats go clockwise from the top left: red, green, yellow, blue.
+   A counter's position p: -1 in its yard, 0 to 50 round the track (counted from its own
+   start square), 51 to 55 up its home column, 56 home in the middle. */
+const SEATS=[{name:'Red',col:'#ef4444',dark:'#991b1b'},{name:'Green',col:'#22c55e',dark:'#166534'},{name:'Yellow',col:'#facc15',dark:'#a16207'},{name:'Blue',col:'#3b82f6',dark:'#1e40af'}];
+const TRACK=(()=>{const t=[],run=(c,r,dc,dr,n)=>{for(let i=0;i<n;i++)t.push([c+dc*i,r+dr*i])};
+  run(1,6,1,0,5);run(6,5,0,-1,6);t.push([7,0]);run(8,0,0,1,6);run(9,6,1,0,6);t.push([14,7]);
+  run(14,8,-1,0,6);run(8,9,0,1,6);t.push([7,14]);run(6,14,0,-1,6);run(5,8,-1,0,6);t.push([0,7]);t.push([0,6]);return t})();
+const START=[0,13,26,39];
+const STARS=[8,21,34,47];
+const HOMECOL=[[1,2,3,4,5].map(c=>[c,7]),[1,2,3,4,5].map(r=>[7,r]),[13,12,11,10,9].map(c=>[c,7]),[13,12,11,10,9].map(r=>[7,r])];
+const YARD=[[0,0],[9,0],[9,9],[0,9]];
+const C=v=>v*40+20;
+const safeAt=idx=>START.includes(idx)||(G.stars&&STARS.includes(idx));
+const trackIdx=(seat,p)=>(START[seat]+p)%52;
+function xy(seat,p,k){
+  if(p<0){const [c,r]=YARD[seat];return [C(c+1.5+(k%2)*2),C(r+1.5+Math.floor(k/2)*2)]}
+  if(p<=50){const [c,r]=TRACK[trackIdx(seat,p)];return [C(c),C(r)]}
+  if(p<=55){const [c,r]=HOMECOL[seat][p-51];return [C(c),C(r)]}
+  const o=[[-40,0],[0,-40],[40,0],[0,40]][seat],s=[[-9,-9],[9,-9],[-9,9],[9,9]][k];return [300+o[0]+s[0],300+o[1]+s[1]];
+}
+function boardSVG(){
+  let h='<rect x="0" y="0" width="600" height="600" rx="22" fill="#1b2233"/>';
+  /* track squares */
+  const sq=(c,r,fill,extra='')=>`<rect x="${c*40+1.5}" y="${r*40+1.5}" width="37" height="37" rx="6" fill="${fill}"${extra}/>`;
+  TRACK.forEach(([c,r],i)=>{
+    const st=START.indexOf(i);
+    h+=sq(c,r,st>=0?SEATS[st].col:'#eef2f7');
+    if(STARS.includes(i)&&G.stars)h+=`<path transform="translate(${C(c)} ${C(r)}) scale(.9)" d="${STAR}" fill="#c9d2df"/>`;
+    if(st>=0)h+=`<path transform="translate(${C(c)} ${C(r)}) rotate(${[0,90,180,270][st]})" d="M-9 -8L9 0L-9 8Z" fill="rgba(255,255,255,.85)"/>`;
+  });
+  HOMECOL.forEach((cells,s)=>cells.forEach(([c,r])=>h+=sq(c,r,SEATS[s].col,' opacity=".85"')));
+  /* yards */
+  YARD.forEach(([c,r],s)=>{
+    h+=`<rect x="${c*40+4}" y="${r*40+4}" width="232" height="232" rx="22" fill="${SEATS[s].col}"/><rect x="${c*40+30}" y="${r*40+30}" width="180" height="180" rx="18" fill="#f6f1e3"/>`;
+    for(let k=0;k<4;k++){const [x,y]=xy(s,-1,k);h+=`<circle cx="${x}" cy="${y}" r="24" fill="${SEATS[s].col}" opacity=".3"/>`}
+  });
+  /* the middle: four triangles pointing home */
+  h+=`<path d="M240 240L300 300L240 360Z" fill="${SEATS[0].col}"/><path d="M240 240L360 240L300 300Z" fill="${SEATS[1].col}"/><path d="M360 240L360 360L300 300Z" fill="${SEATS[2].col}"/><path d="M240 360L360 360L300 300Z" fill="${SEATS[3].col}"/>`;
+  return `<svg viewBox="-6 -6 612 612" xmlns="http://www.w3.org/2000/svg">${h}<g id="toks"></g></svg>`;
+}
+const STAR=(()=>{let p='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?7:16;p+=(i?'L':'M')+(Math.cos(a)*r).toFixed(1)+' '+(Math.sin(a)*r).toFixed(1)}return p+'Z'})();
+const tokSVG=(s,k)=>`<g class="tok" data-s="${s}" data-k="${k}"><circle class="ring" r="21"/><ellipse cy="5" rx="15" ry="6" fill="rgba(0,0,0,.3)"/><circle r="15" fill="${SEATS[s].col}" stroke="${SEATS[s].dark}" stroke-width="4"/><circle r="6" fill="#fff" opacity=".85"/></g>`;
+const PIPS={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]};
+const dieSVG=v=>`<svg viewBox="-30 -30 60 60" aria-hidden="true">${v?PIPS[v].map(([x,y])=>`<circle cx="${x*15}" cy="${y*15}" r="6" fill="#1b1e27"/>`).join(''):'<text y="7" text-anchor="middle" font-size="18" font-weight="800" fill="#1b1e27" font-family="Rubik,system-ui">Roll</text>'}</svg>`;
+
+/* ---- settings and saving ---- */
+let S={n:4,names:['Red','Green','Yellow','Blue'],kinds:[0,0,0,0],stars:1,bonus:1,exact:1};
+try{Object.assign(S,JSON.parse(localStorage.getItem('ludo-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('ludo-settings',JSON.stringify(S))}catch(e){}};
+let G=null,busy=false,phoneT=null,seqN=0;
+const saveGame=()=>{try{if(G&&!G.over)localStorage.setItem('ludo-game',JSON.stringify(G));else localStorage.removeItem('ludo-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('ludo-game')||'null');return g&&g.pos&&!g.over?g:null}catch(e){return null}};
+/* which seats play: 2 players sit opposite each other */
+const seatsFor=n=>n===2?[0,2]:n===3?[0,1,2]:[0,1,2,3];
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function stopPhone(){clearTimeout(phoneT);phoneT=null;seqN++;busy=false}
+function toSetup(){
+  stopPhone();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]'))for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[seg.dataset.k]));
+  $('players').innerHTML=seatsFor(S.n).map(s=>`<div class="field prow"><span class="dot" style="background:${SEATS[s].col}"></span>
+    <input type="text" data-s="${s}" maxlength="12" autocomplete="off" aria-label="${SEATS[s].name} player name" value="${esc(S.names[s])}" ${S.kinds[s]?'disabled':''}>
+    <div class="seg kind" data-s="${s}"><button data-v="0" aria-pressed="${!S.kinds[s]}">Person</button><button data-v="1" aria-pressed="${!!S.kinds[s]}" aria-label="Phone">${ICON}</button></div></div>`).join('');
+  const saved=G;G={stars:S.stars,pos:[[-1,-1,-1,-1],[-1,-1,-1,-1],[-1,-1,-1,-1],[-1,-1,-1,-1]]};
+  G.pos[0]=[56,22,-1,5];G.pos[1]=[-1,-1,40,10];G.pos[2]=[53,-1,-1,-1];G.pos[3]=[30,-1,-1,-1];
+  $('hero').innerHTML=boardSVG();drawTokens($('hero'));G=saved;
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=g.seats.map(s=>`${g.names[s]} ${g.pos[s].filter(p=>p===56).length}/4 home`).join(', ')+'.';
+}
+for(const seg of document.querySelectorAll('.card .seg[data-k]'))seg.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[seg.dataset.k]=+b.dataset.v;save();drawSetup()};
+$('players').oninput=e=>{const s=+e.target.dataset.s;S.names[s]=e.target.value.trim()||SEATS[s].name;save()};
+$('players').onclick=e=>{const b=e.target.closest('.kind button');if(!b)return;const s=+b.closest('.kind').dataset.s;S.kinds[s]=+b.dataset.v;save();drawSetup()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved game will be lost.','New game',newGame);else newGame()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- game ---- */
+const name=s=>G.kinds[s]?`${SEATS[s].name} phone`:G.names[s];
+function newGame(){
+  stopPhone();$('end').hidden=true;
+  const seats=seatsFor(S.n);
+  G={seats,names:S.names.slice(),kinds:seats.reduce((a,s)=>(a[s]=S.kinds[s],a),[0,0,0,0]),stars:S.stars,bonus:S.bonus,exact:S.exact,
+     pos:[0,1,2,3].map(()=>[-1,-1,-1,-1]),turn:seats[0],roll:0,rolled:false,places:[],over:false,last:null};
+  enter();
+}
+function enter(){
+  busy=false;$('board').innerHTML=boardSVG();drawTokens($('board'));show('s-play');
+  draw();setSay(G.rolled?movesText():`${esc(name(G.turn))}, tap the die to roll.`);
+  saveGame();queuePhone();
+}
+/* counters on the same square sit side by side, a little smaller */
+function drawTokens(root,moving){
+  const g=root.querySelector('#toks');
+  if(!g.children.length)g.innerHTML=[0,1,2,3].map(s=>[0,1,2,3].map(k=>tokSVG(s,k)).join('')).join('');
+  const groups=new Map();
+  for(let s=0;s<4;s++)for(let k=0;k<4;k++){
+    const p=G.pos[s][k],el=g.querySelector(`.tok[data-s="${s}"][data-k="${k}"]`);
+    const active=G.seats?G.seats.includes(s):p>=0||s<4;
+    el.style.display=G.seats&&!G.seats.includes(s)?'none':'';
+    if(!active)continue;
+    const [x,y]=xy(s,p,k),key=p<0||p===56?`y${s}${k}${p}`:`${x},${y}`;
+    if(!groups.has(key))groups.set(key,[]);groups.get(key).push([el,x,y]);
+  }
+  for(const list of groups.values())list.forEach(([el,x,y],i)=>{
+    const n=list.length,sc=n>1?(n>4?.6:.72):1;
+    /* up to 4 sit in the corners of the square; more make a small ring */
+    const off=n===1?[0,0]:n<=4?[[-8,-8],[8,8],[8,-8],[-8,8]][i]:[Math.cos(i*2*Math.PI/n)*10,Math.sin(i*2*Math.PI/n)*10];
+    if(el!==moving)el.style.transform=`translate(${x+off[0]}px,${y+off[1]}px) scale(${sc})`;
+  });
+}
+function setSay(h){$('say').innerHTML=h}
+function draw(){
+  const s=G.turn;
+  $('badge').style.background=SEATS[s].col;
+  $('turn').textContent=G.over?'Game over':`${name(s)}'s turn`;
+  $('die').style.setProperty('--pc',SEATS[s].col);
+  $('die').innerHTML=dieSVG(G.rolled||G.roll?G.roll:0);
+  $('die').disabled=busy||G.rolled||!!G.kinds[s]||G.over;
+  const can=G.rolled&&!busy&&!G.kinds[s]?legal(s,G.roll):[];
+  for(const el of $('board').querySelectorAll('.tok'))el.classList.toggle('can',+el.dataset.s===s&&can.includes(+el.dataset.k));
+}
+/* which counters can move this roll */
+function legal(s,d){
+  const out=[];
+  G.pos[s].forEach((p,k)=>{
+    if(p===56)return;
+    if(p<0){if(d===6)out.push(k);return}
+    if(p+d<=56||!G.exact)out.push(k);
+  });
+  /* counters on the same square move the same way: keep one of each */
+  const seen=new Set();return out.filter(k=>{const key=G.pos[s][k];if(seen.has(key))return false;seen.add(key);return true});
+}
+const movesText=()=>{const n=legal(G.turn,G.roll).length;return n>1?`You rolled ${G.roll}. Tap a counter to move it.`:''};
+
+async function roll(){
+  if(busy||G.rolled||G.over)return;
+  busy=true;const seq=seqN;draw();
+  const die=$('die');die.classList.remove('roll');void die.offsetWidth;die.classList.add('roll');
+  for(let i=0;i<6;i++){die.innerHTML=dieSVG(1+Math.floor(Math.random()*6));await wait(70)}
+  if(seq!==seqN)return;
+  G.roll=1+Math.floor(Math.random()*6);G.rolled=true;busy=false;
+  const s=G.turn,moves=legal(s,G.roll);
+  draw();saveGame();
+  if(!moves.length){
+    setSay(`${esc(name(s))} rolled ${G.roll}. ${G.pos[s].every(p=>p<0)?'You need a 6 to come out.':'No counter can move.'}`);
+    await wait(1100);if(seq!==seqN)return;
+    return nextTurn(false);
+  }
+  if(G.kinds[s])return queuePhone();
+  /* only one choice: move it straight away */
+  if(moves.length===1){setSay(`${esc(name(s))} rolled ${G.roll}.`);await wait(450);if(seq!==seqN)return;return move(s,moves[0])}
+  setSay(movesText());
+}
+$('die').onclick=()=>{if(!G.kinds[G.turn])roll()};
+addEventListener('keydown',e=>{if(e.key===' '&&!$('s-play').hidden&&$('confirm').hidden&&$('end').hidden&&!G.kinds[G.turn]){e.preventDefault();roll()}});
+$('board').addEventListener('click',e=>{
+  const t=e.target.closest('.tok');if(!t||!G.rolled||busy||G.kinds[G.turn])return;
+  const s=+t.dataset.s;if(s!==G.turn)return;
+  /* a tap on a stack picks any of this player's counters there */
+  const p=G.pos[s][+t.dataset.k],k=legal(s,G.roll).find(j=>G.pos[s][j]===p);
+  if(k!==undefined)move(s,k);
+});
+
+async function move(s,k){
+  if(busy)return;busy=true;const seq=seqN;
+  const d=G.roll,el=$('board').querySelector(`.tok[data-s="${s}"][data-k="${k}"]`);
+  for(const t of $('board').querySelectorAll('.tok'))t.classList.remove('can');
+  let p=G.pos[s][k];
+  el.parentNode.appendChild(el);   /* draw the moving counter on top */
+  if(p<0){p=0;G.pos[s][k]=0;const [x,y]=xy(s,0,k);el.style.transform=`translate(${x}px,${y}px) scale(1.1)`;await wait(260)}
+  else{
+    const target=Math.min(56,p+d);
+    for(let q=p+1;q<=target;q++){G.pos[s][k]=q;const [x,y]=xy(s,q,k);el.style.transform=`translate(${x}px,${y-10}px) scale(1.1)`;await wait(110);el.style.transform=`translate(${x}px,${y}px) scale(1.1)`;await wait(60);if(seq!==seqN)return}
+    p=target;
+  }
+  if(seq!==seqN)return;
+  /* capture: anyone else on this square goes back to their yard, unless it is safe */
+  let caught=[];
+  if(p<=50){
+    const idx=trackIdx(s,p);
+    if(!safeAt(idx))for(const o of G.seats)if(o!==s)G.pos[o].forEach((q,j)=>{if(q>=0&&q<=50&&trackIdx(o,q)===idx)caught.push([o,j])});
+  }
+  for(const [o,j] of caught){
+    G.pos[o][j]=-1;const c=$('board').querySelector(`.tok[data-s="${o}"][data-k="${j}"]`);
+    c.classList.add('fly');const [x,y]=xy(o,-1,j);c.style.transform=`translate(${x}px,${y}px)`;
+  }
+  if(caught.length){try{if(navigator.vibrate)navigator.vibrate([50,40,50])}catch(e){}await wait(480)}
+  for(const t of $('board').querySelectorAll('.tok.fly'))t.classList.remove('fly');
+  drawTokens($('board'));
+  const home=p===56;
+  let msg=caught.length?`${esc(name(s))} sent ${[...new Set(caught.map(([o])=>name(o)))].map(esc).join(' and ')} back home!`:home?`${esc(name(s))} got a counter home!`:'';
+  if(G.pos[s].every(q=>q===56)){
+    G.places.push(s);msg=`${esc(name(s))} has all four counters home!`;
+    if(G.seats.filter(o=>!G.places.includes(o)).length<=1){
+      G.places.push(...G.seats.filter(o=>!G.places.includes(o)));G.over=true;busy=false;draw();setSay(msg);saveGame();return finish();
+    }
+    busy=false;setSay(msg);return nextTurn(false,true);
+  }
+  busy=false;
+  const again=d===6||(G.bonus&&(caught.length||home));
+  if(again){G.rolled=false;msg+=(msg?' ':'')+`${esc(name(s))}, roll again!`;setSay(msg);draw();saveGame();queuePhone();return}
+  nextTurn(false,false,msg);
+}
+function nextTurn(_,finished,msg=''){
+  const order=G.seats.filter(o=>!G.places.includes(o)||o===G.turn);
+  let i=order.indexOf(G.turn);
+  do{i=(i+1)%order.length}while(G.places.includes(order[i]));
+  G.turn=order[i];G.rolled=false;
+  setSay((msg?msg+' ':'')+(G.kinds[G.turn]?`${esc(name(G.turn))} is rolling…`:`${esc(name(G.turn))}, tap the die to roll.`));
+  draw();saveGame();queuePhone();
+}
+
+/* ---- the phone's players ---- */
+function queuePhone(){
+  clearTimeout(phoneT);
+  if(!G||G.over||busy||!G.kinds[G.turn]||$('s-play').hidden)return;
+  const seq=seqN;
+  phoneT=setTimeout(async()=>{
+    if(seq!==seqN||busy)return;
+    if(!G.rolled)return roll();
+    const moves=legal(G.turn,G.roll);if(!moves.length)return;
+    await wait(350);if(seq!==seqN)return;
+    move(G.turn,think(G.turn,G.roll,moves));
+  },650);
+}
+/* score each move: get home, capture, come out, reach safety, stay out of reach */
+function think(s,d,moves){
+  const danger=(idx)=>G.seats.some(o=>o!==s&&G.pos[o].some(q=>q>=0&&q<=50&&[1,2,3,4,5,6].some(b=>trackIdx(o,q)===(idx-b+52)%52)));
+  let best=-1e9,pick=moves[0];
+  for(const k of moves){
+    const p=G.pos[s][k],np=p<0?0:Math.min(56,p+d);let sc=np*.2;
+    if(np===56)sc+=100;
+    if(p<0)sc+=45;
+    if(np<=50){
+      const idx=trackIdx(s,np);
+      if(!safeAt(idx)&&G.seats.some(o=>o!==s&&G.pos[o].some(q=>q>=0&&q<=50&&trackIdx(o,q)===idx)))sc+=70;
+      if(safeAt(idx))sc+=20;else if(danger(idx))sc-=30;
+    }else sc+=25;
+    if(p>=0&&p<=50&&!safeAt(trackIdx(s,p))&&danger(trackIdx(s,p)))sc+=18;   /* escape from danger */
+    sc+=Math.random()*3;
+    if(sc>best){best=sc;pick=k}
+  }
+  return pick;
+}
+
+/* ---- end of a game ---- */
+function finish(){
+  const w=G.places[0],medal=['#ffd60a','#c0c7d2','#d08a4a',''];
+  let h=`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" fill="${SEATS[w].col}" stroke="rgba(0,0,0,.45)" stroke-width="5"/><polygon transform="scale(.62) translate(-50 -52)" points="50,8 61,38 93,38 67,57 77,89 50,70 23,89 33,57 7,38 39,38" fill="#ffd60a" stroke="rgba(0,0,0,.4)" stroke-width="5"/></svg><h2 id="eTitle">${esc(name(w))} wins!</h2>`;
+  h+=`<table><thead><tr><th>Place</th><th>Player</th><th class="num">Home</th></tr></thead><tbody>`+G.places.map((s,i)=>`<tr><td>${['1st','2nd','3rd','4th'][i]}</td><td><span class="dot" style="background:${SEATS[s].col};display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px"></span>${esc(name(s))}</td><td class="num">${G.pos[s].filter(p=>p===56).length}/4</td></tr>`).join('')+'</tbody></table>';
+  h+=`<div class="row-btns"><button id="again">Play again</button><button class="ghost" id="look">See the board</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  $('endBox').innerHTML=h;void medal;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:900);
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again')newGame();
+    else if(e.target.id==='look')$('end').hidden=true;
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('restart').onclick=()=>{if(G.over)newGame();else ask('Start a new game?','All the counters go back to their yards.','New game',newGame)};
+$('menu').onclick=()=>toSetup();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queuePhone()});
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>

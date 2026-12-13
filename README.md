@@ -16,6 +16,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Depth Charge (sea battle) | `depth-charge/` | https://jebbster88.github.io/webgames/depth-charge/ |
 | Minefield (mine-finding puzzle) | `minefield/` | https://jebbster88.github.io/webgames/minefield/ |
 | Pipe Twist (pipe puzzle) | `pipe-twist/` | https://jebbster88.github.io/webgames/pipe-twist/ |
+| Ludo | `ludo/` | https://jebbster88.github.io/webgames/ludo/ |
 
 ## Layout
 
