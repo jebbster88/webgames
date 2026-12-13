@@ -79,7 +79,7 @@ td.num{font-variant-numeric:tabular-nums}
 .prog{font-size:14px;color:var(--muted);text-align:center;margin:0}
 .tblwrap{display:grid;place-items:center;min-height:0;container-type:size}
 .board{display:grid;gap:3px;padding:6px;border-radius:18px;background:var(--hole);width:min(100cqw,100cqh);aspect-ratio:1;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.tile{position:relative;border-radius:14%;background:linear-gradient(180deg,var(--board2),var(--board));cursor:pointer;overflow:hidden}
+.tile{position:relative;aspect-ratio:1;border-radius:14%;background:linear-gradient(180deg,var(--board2),var(--board));cursor:pointer;overflow:hidden}
 .tile svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .tile svg.rot{transition:transform .16s ease-out}
 .tile.lock{background:linear-gradient(180deg,color-mix(in srgb,var(--board2) 55%,var(--hole)),color-mix(in srgb,var(--board) 55%,var(--hole)))}
