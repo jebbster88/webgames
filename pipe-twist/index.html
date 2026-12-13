@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipe Twist</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: calm, cheerful puzzle; small reward on every turn.
+   IDEA: a garden of plastic pipe tiles; turn them so the tap waters every flower pot.
+   PICTURE: square tiles with chunky pipes; water fills them blue; pots bloom into flowers.
+   COLOUR and TYPE: dark board plastic, grey empty pipes, bright water and petals; Rubik.
+   LAYOUT: counters on top, the tile board fills the screen, buttons below. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(8px,2vw,24px)}
+.tile{--w:#4cc9f0}
+.pipe{stroke:#5b6477;stroke-width:30;stroke-linecap:round;fill:none;transition:stroke .25s}
+.pipe-in{stroke:#3a4150;stroke-width:14;stroke-linecap:round;fill:none;transition:stroke .25s}
+.wet .pipe{stroke:#2a6f9a}
+.wet .pipe-in{stroke:var(--w)}
+.hub{fill:#5b6477;transition:fill .25s}
+.wet .hub{fill:#2a6f9a}
+.pot{fill:#b86b3c;stroke:#7a4325;stroke-width:4}
+.bud{fill:#7fbf5a}
+.petal{fill:var(--pc,#ff5d8f);transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+.wet .petal{transform:scale(1)}
+.mid{fill:#ffd166;transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .3s .1s}
+.wet .mid{transform:scale(1)}
+.wet .bud{opacity:0}
+.tap{fill:#c3ccd8;stroke:#1b1e27;stroke-width:4}
+.tapdrop{fill:var(--w)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.seg.size button{display:flex;flex-direction:column;justify-content:center;line-height:1.15;min-height:56px}
+.seg.size small{font-weight:400;font-size:12px;opacity:.8}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.hero{display:flex;justify-content:center;margin:12px 0 4px}
+.hero .mb{width:min(240px,62vw)}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+td.num{font-variant-numeric:tabular-nums}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Pipe Twist</h1>
+  <p class="muted">Tap a tile to turn its pipe. Join every pipe to the tap in the middle so the water reaches all the flower pots, with no leaks. Press and hold a tile to lock it when you are sure.</p>
+  <div class="hero" aria-hidden="true"><div class="mb" id="hero"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last puzzle</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="card">
+    <div class="field col"><span>Garden size</span>
+      <div class="seg size" data-k="size"><button data-v="5">Small<small>5 × 5</small></button><button data-v="7">Medium<small>7 × 7</small></button><button data-v="9">Big<small>9 × 9</small></button><button data-v="12">Huge<small>12 × 12</small></button></div>
+    </div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  <button class="big" id="go">New puzzle</button>
+  <div class="card" id="bestCard" hidden><h2>Best</h2><table><thead><tr><th>Size</th><th class="num">Time</th><th class="num">Turns</th></tr></thead><tbody id="bestRows"></tbody></table></div>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings, best scores and a puzzle in progress are remembered on this device.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:10px;grid-template-rows:auto auto minmax(0,1fr) auto;gap:8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.count{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--card);border-radius:12px;padding:4px 12px}
+.count small{font-size:13px;font-weight:600;color:var(--muted)}
+.prog{font-size:14px;color:var(--muted);text-align:center;margin:0}
+.tblwrap{display:grid;place-items:center;min-height:0;container-type:size}
+.board{display:grid;gap:3px;padding:6px;border-radius:18px;background:var(--hole);width:min(100cqw,100cqh);aspect-ratio:1;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tile{position:relative;border-radius:14%;background:linear-gradient(180deg,var(--board2),var(--board));cursor:pointer;overflow:hidden}
+.tile svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tile svg.rot{transition:transform .16s ease-out}
+.tile.lock{background:linear-gradient(180deg,color-mix(in srgb,var(--board2) 55%,var(--hole)),color-mix(in srgb,var(--board) 55%,var(--hole)))}
+.tile.lock::after{content:"";position:absolute;right:6%;top:6%;width:18%;height:18%;border-radius:30%;background:var(--muted);opacity:.7}
+.tile.press{filter:brightness(1.15)}
+.board.won .tile{animation:glow 1s ease-in-out}
+@keyframes glow{40%{filter:brightness(1.35)}}
+.dock{display:flex;gap:8px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.dock button{flex:1;min-height:46px;font-size:14px;white-space:nowrap;padding:0 8px}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="bar">
+    <div class="count"><span id="turns">0</span><small>turns</small></div>
+    <div class="count"><span id="time">0:00</span></div>
+  </div>
+  <p class="prog" id="prog"></p>
+  <div class="tblwrap"><div class="board" id="board" role="grid" aria-label="Pipe tiles. Tap a tile to turn it."></div></div>
+  <div class="dock"><button class="ghost" id="reset">Start again</button><button class="ghost" id="newp">New puzzle</button><button class="ghost" id="menu">Settings</button></div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:90px;height:90px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+.newbest{display:inline-block;background:var(--acc);color:var(--onacc);font-weight:800;border-radius:999px;padding:4px 14px;margin-top:4px}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new puzzle?</h2>
+    <p id="cText" class="muted">This puzzle will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep going</button><button id="cYes">New puzzle</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+/* pipe ends are bits: 1 up, 2 right, 4 down, 8 left; turning clockwise shifts them round */
+const UP=1,RIGHT=2,DOWN=4,LEFT=8,DIRS=[[UP,0,-1,DOWN],[RIGHT,1,0,LEFT],[DOWN,0,1,UP],[LEFT,-1,0,RIGHT]];
+const turn=(m,k)=>{k=((k%4)+4)%4;for(let i=0;i<k;i++)m=((m<<1)|(m>>3))&15;return m};
+const PETALS=['#ff5d8f','#ffd60a','#a78bfa','#ff8a3c','#4cc9f0','#8ac926','#ffffff'];
+const SIZES={5:'Small',7:'Medium',9:'Big',12:'Huge'};
+
+let S={size:5};
+try{Object.assign(S,JSON.parse(localStorage.getItem('pipes-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('pipes-settings',JSON.stringify(S))}catch(e){}};
+let BEST={};try{BEST=JSON.parse(localStorage.getItem('pipes-best')||'{}')||{}}catch(e){}
+const saveBest=()=>{try{localStorage.setItem('pipes-best',JSON.stringify(BEST))}catch(e){}};
+let G=null,tick=null;
+const saveGame=()=>{try{if(G&&!G.won&&G.turns)localStorage.setItem('pipes-game',JSON.stringify(G));else localStorage.removeItem('pipes-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('pipes-game')||'null');return g&&g.base&&!g.won?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function toSetup(){
+  stopClock();saveGame();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+const fmt=ms=>{const s=Math.floor(ms/1000);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+
+/* ---- making a puzzle ----
+   Grow a random tree of pipes out from the tap in the middle, so every square joins up
+   and there is always a way to solve it. Then turn every tile a random amount. */
+function makePuzzle(n){
+  const N=n*n,mask=Array(N).fill(0),inTree=Array(N).fill(false),src=Math.floor(n/2)*n+Math.floor(n/2);
+  const deg=i=>[1,2,4,8].filter(b=>mask[i]&b).length;
+  inTree[src]=true;let edges=[];
+  const addEdges=i=>{const x=i%n,y=Math.floor(i/n);for(const [b,dx,dy,back] of DIRS){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<n&&Y<n)edges.push([i,Y*n+X,b,back])}};
+  addEdges(src);
+  let added=1;
+  while(added<N){
+    edges=edges.filter(([,j])=>!inTree[j]);
+    /* prefer growing from tiles with few pipes, so four-way crosses stay rare */
+    const w=edges.map(([i])=>deg(i)>=3?0.15:deg(i)===2?0.7:1),tot=w.reduce((a,b)=>a+b,0);
+    let r=Math.random()*tot,k=0;while(r>w[k]){r-=w[k];k++}
+    const [i,j,b,back]=edges[k];
+    mask[i]|=b;mask[j]|=back;inTree[j]=true;added++;addEdges(j);
+  }
+  let rot;
+  do{rot=mask.map(()=>Math.floor(Math.random()*4))}while(mask.every((m,i)=>turn(m,rot[i])===m));
+  /* straight pipes and crosses look the same after half a turn; make sure each starts wrong if it can */
+  for(let i=0;i<N;i++)if(turn(mask[i],rot[i])===mask[i]&&mask[i]!==15)rot[i]=(rot[i]+1)%4;
+  return {n,src,base:mask,start:rot.slice(),rot,lock:Array(N).fill(0)};
+}
+const cur=i=>turn(G.base[i],G.rot[i]);
+/* water: follow joined pipes from the tap */
+function flow(){
+  const n=G.n,wet=new Set([G.src]),q=[G.src],leak=new Set();
+  while(q.length){
+    const i=q.shift(),m=cur(i),x=i%n,y=Math.floor(i/n);
+    for(const [b,dx,dy,back] of DIRS){
+      if(!(m&b))continue;
+      const X=x+dx,Y=y+dy;
+      if(X<0||Y<0||X>=n||Y>=n||!(cur(Y*n+X)&back)){leak.add(i);continue}
+      const j=Y*n+X;if(!wet.has(j)){wet.add(j);q.push(j)}
+    }
+  }
+  return {wet,leak};
+}
+
+/* ---- drawing a tile: pipes from the middle to each open side ---- */
+function tileSVG(m,i,src){
+  const arms=[[1,'M0 0V-50'],[2,'M0 0H50'],[4,'M0 0V50'],[8,'M0 0H-50']].filter(([b])=>m&b).map(([,d])=>d).join('');
+  const ends=[1,2,4,8].filter(b=>m&b).length;
+  let h=`<path class="pipe" d="${arms}"/><path class="pipe-in" d="${arms}"/>`,d='';
+  /* the tap and the pots sit on a layer that does not turn, so they stay upright */
+  if(i===src)d+=`<circle class="tap" r="27"/><path class="tapdrop" d="M0 -16C7 -4 11 2 11 7A11 11 0 0 1 -11 7C-11 2 -7 -4 0 -16Z"/>`;
+  else if(ends===1){
+    /* a flower pot at a dead end */
+    const pcol=PETALS[((i*2654435761)>>>0)%PETALS.length];
+    let petals='';for(let k=0;k<6;k++){const a=k*Math.PI/3;petals+=`<circle class="petal" cx="${(Math.cos(a)*14).toFixed(1)}" cy="${(Math.sin(a)*14).toFixed(1)}" r="10"/>`}
+    d+=`<path class="pot" d="M-18 -6H18L13 22H-13Z"/><g style="--pc:${pcol}" transform="translate(0 -14)"><circle class="bud" r="7"/>${petals}<circle class="mid" r="8"/></g>`;
+  }else h+=`<circle class="hub" r="${ends>=3?18:15}"/>`;
+  return `<svg class="rot" viewBox="-50 -50 100 100" aria-hidden="true">${h}</svg>`+(d?`<svg viewBox="-50 -50 100 100" aria-hidden="true">${d}</svg>`:'');
+}
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]'))for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[seg.dataset.k]));
+  const rows=Object.keys(SIZES).map(k=>BEST[k]?`<tr><td>${SIZES[k]} (${k} × ${k})</td><td class="num">${fmt(BEST[k].t)}</td><td class="num">${BEST[k].turns}</td></tr>`:'').join('');
+  $('bestCard').hidden=!rows;$('bestRows').innerHTML=rows;
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`${SIZES[g.n]} garden, ${g.turns} turns so far.`;
+  /* hero: a small solved garden */
+  const saved=G;G=makePuzzle(3);G.rot=G.rot.map(()=>0);
+  const {wet}=flow();
+  $('hero').innerHTML=`<div class="board" style="grid-template-columns:repeat(3,1fr);width:100%;pointer-events:none">`+G.base.map((m,i)=>`<div class="tile ${wet.has(i)?'wet':''}">${tileSVG(m,i,G.src)}</div>`).join('')+'</div>';
+  G=saved;
+}
+for(const seg of document.querySelectorAll('.seg[data-k]'))seg.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[seg.dataset.k]=+b.dataset.v;save();drawSetup()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new puzzle?','Your saved puzzle will be lost.','New puzzle',newPuzzle);else newPuzzle()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- playing ---- */
+function newPuzzle(){stopClock();$('end').hidden=true;G=Object.assign(makePuzzle(S.size),{turns:0,elapsed:0,won:false});enter()}
+function enter(){
+  const b=$('board');b.classList.remove('won');
+  b.style.gridTemplateColumns=`repeat(${G.n},1fr)`;
+  b.style.gap=G.n>=12?'2px':'3px';
+  b.innerHTML=G.base.map((m,i)=>`<div class="tile" data-i="${i}" role="gridcell" aria-label="pipe tile">${tileSVG(m,i,G.src)}</div>`).join('');
+  [...b.children].forEach((t,i)=>{const r=t.querySelector('.rot');r.style.transition='none';r.style.transform=`rotate(${G.rot[i]*90}deg)`});
+  requestAnimationFrame(()=>[...b.children].forEach(t=>t.querySelector('.rot').style.transition=''));
+  show('s-play');water();
+  $('turns').textContent=G.turns;$('time').textContent=fmt(G.elapsed);
+  if(G.turns&&!G.won)startClock();
+}
+function water(){
+  const {wet,leak}=flow(),tiles=$('board').children;
+  for(let i=0;i<tiles.length;i++){
+    tiles[i].classList.toggle('wet',wet.has(i));
+    tiles[i].classList.toggle('lock',!!G.lock[i]);
+  }
+  const pots=G.base.filter((m,i)=>i!==G.src&&[1,2,4,8].filter(b=>m&b).length===1).length;
+  const potsWet=G.base.filter((m,i)=>i!==G.src&&[1,2,4,8].filter(b=>m&b).length===1&&wet.has(i)).length;
+  $('prog').textContent=`${potsWet} of ${pots} flowers watered`;
+  return {wet,leak};
+}
+function rotate(i,dir=1){
+  if(!G||G.won||G.lock[i])return;
+  if(!G.turns)startClock();
+  G.rot[i]+=dir;G.turns++;
+  $('board').children[i].querySelector('.rot').style.transform=`rotate(${G.rot[i]*90}deg)`;
+  $('turns').textContent=G.turns;
+  const {wet,leak}=water();
+  if(wet.size===G.n*G.n&&!leak.size)win();
+  else saveGame();
+}
+function toggleLock(i){
+  if(!G||G.won)return;G.lock[i]=G.lock[i]?0:1;water();saveGame();
+  try{if(navigator.vibrate)navigator.vibrate(20)}catch(e){}
+}
+function startClock(){stopClock();let last=performance.now();tick=setInterval(()=>{const now=performance.now();G.elapsed+=now-last;last=now;$('time').textContent=fmt(G.elapsed)},250)}
+function stopClock(){clearInterval(tick);tick=null}
+document.addEventListener('visibilitychange',()=>{if(!G||G.won||!G.turns||$('s-play').hidden)return;if(document.hidden){stopClock();saveGame()}else startClock()});
+
+/* ---- input: tap turns clockwise; press and hold locks; right-click turns back ---- */
+let press=null;
+$('board').addEventListener('pointerdown',e=>{
+  const t=e.target.closest('.tile');if(!t||e.button===2)return;
+  const i=+t.dataset.i;press={i,x:e.clientX,y:e.clientY,long:false,el:t};t.classList.add('press');
+  press.t=setTimeout(()=>{if(!press)return;press.long=true;t.classList.remove('press');toggleLock(i)},450);
+});
+const endPress=()=>{if(press){clearTimeout(press.t);press.el.classList.remove('press')}};
+$('board').addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12){endPress();press=null}});
+$('board').addEventListener('pointercancel',()=>{endPress();press=null});
+$('board').addEventListener('pointerup',e=>{
+  if(!press)return;endPress();const p=press;press=null;if(p.long)return;
+  const t=e.target.closest('.tile');if(t&&+t.dataset.i===p.i)rotate(p.i,1);
+});
+$('board').addEventListener('contextmenu',e=>{e.preventDefault();const t=e.target.closest('.tile');if(t){endPress();press=null;rotate(+t.dataset.i,-1)}});
+
+/* ---- winning ---- */
+function win(){
+  G.won=true;stopClock();saveGame();
+  $('board').classList.add('won');
+  try{if(navigator.vibrate)navigator.vibrate([40,40,80])}catch(e){}
+  const t=G.elapsed,old=BEST[G.n],nb=!old||t<old.t;
+  if(nb){BEST[G.n]={t,turns:G.turns};saveBest()}
+  let petals='';for(let k=0;k<6;k++){const a=k*Math.PI/3;petals+=`<circle cx="${(Math.cos(a)*22).toFixed(1)}" cy="${(Math.sin(a)*22).toFixed(1)}" r="16" fill="#ff5d8f"/>`}
+  $('endBox').innerHTML=`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><path d="M-26 14H26L19 46H-19Z" fill="#b86b3c"/><g transform="translate(0 -12)">${petals}<circle r="13" fill="#ffd166"/></g></svg>
+    <h2 id="eTitle">Every flower watered!</h2><p class="muted">${SIZES[G.n]} garden in ${fmt(t)} and ${G.turns} turns.</p>${nb&&old?'<span class="newbest">New best time!</span>':old?`<p class="muted">Best: ${fmt(old.t)}</p>`:''}
+    <div class="row-btns"><button id="again">Next puzzle</button><button class="ghost" id="look">See the garden</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  setTimeout(()=>{if(G&&G.won&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:1200);
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again'){S.size=G.n;newPuzzle()}
+    else if(e.target.id==='look')$('end').hidden=true;
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('reset').onclick=()=>{
+  if(!G||G.won)return;
+  ask('Start this puzzle again?','All the tiles go back to how they started. The clock keeps going.','Start again',()=>{G.rot=G.start.slice();G.lock=G.lock.map(()=>0);enter()});
+};
+$('newp').onclick=()=>{
+  if(G&&G.turns&&!G.won)ask('Start a new puzzle?','This puzzle will be lost.','New puzzle',()=>{S.size=G.n;newPuzzle()});
+  else{S.size=G.n;newPuzzle()}
+};
+$('menu').onclick=()=>toSetup();
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>

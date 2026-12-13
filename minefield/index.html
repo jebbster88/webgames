@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minefield</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: calm, clever, a puzzle you can think through.
+   IDEA: a field of raised plastic tiles; dig to lift them, plant flags on the mines.
+   PICTURE: the tile field itself, numbers in bright colours, red flags.
+   COLOUR and TYPE: dark board plastic, cream raised tiles, bright numbers; Rubik.
+   LAYOUT: counters on top, the field fills the screen (scroll it when it is big), tools at the bottom. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(8px,2vw,24px)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.seg.diff button{display:flex;flex-direction:column;justify-content:center;line-height:1.15;min-height:58px}
+.seg.diff small{font-weight:400;font-size:12px;opacity:.8}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.hero{display:flex;justify-content:center;margin:12px 0 4px}
+.hero .mb{width:min(240px,62vw)}
+.hero svg{display:block;width:100%;height:auto}
+.resume{margin:12px 0 0}
+.resume .muted{margin:6px 2px 0}
+.besttab td.num{font-variant-numeric:tabular-nums}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Minefield</h1>
+  <p class="muted">Dig up every safe square without touching a mine. A number tells you how many mines touch that square, including corners. Plant a flag where you think a mine is.</p>
+  <div class="hero" aria-hidden="true"><div class="mb" id="hero"></div></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="card">
+    <div class="field col"><span>How hard?</span>
+      <div class="seg diff" data-k="diff"><button data-v="0">Easy<small>9 × 9, 10 mines</small></button><button data-v="1">Medium<small>16 × 16, 40 mines</small></button><button data-v="2">Hard<small>16 × 30, 99 mines</small></button></div>
+      <p class="hint">Your first dig is always safe. Bigger fields scroll, and you can zoom in and out.</p>
+    </div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+  </div>
+  <button class="big" id="go">Start</button>
+  <div class="card" id="bestCard" hidden><h2>Best times</h2><table class="besttab"><tbody id="bestRows"></tbody></table></div>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Settings, best times and a game in progress are remembered on this device.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:10px;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.count{display:flex;align-items:center;gap:6px;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--card);border-radius:12px;padding:4px 12px;min-width:86px}
+.count svg{width:22px;height:22px;flex:none}
+.bar .newg{min-height:44px;padding:0 14px;font-size:15px}
+.fieldwrap{overflow:auto;min-height:0;border-radius:14px;background:var(--hole);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
+.fieldwrap.fits{display:grid;place-items:center}
+.board{display:grid;gap:max(1px,calc(var(--cs) * .06));padding:4px;width:max-content;margin:0 auto;--cs:34px;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.c{width:var(--cs);height:var(--cs);border-radius:calc(var(--cs) * .16);display:grid;place-items:center;font-weight:800;font-size:calc(var(--cs) * .6);line-height:1;cursor:pointer;
+   background:linear-gradient(180deg,color-mix(in srgb,var(--stock) 94%,#fff),color-mix(in srgb,var(--stock) 78%,#000));box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);color:#10131c}
+.c.o{background:var(--board);box-shadow:none;cursor:default}
+.c.o.n0{background:color-mix(in srgb,var(--board) 70%,var(--hole))}
+.c svg{width:72%;height:72%;display:block;pointer-events:none}
+.c.mine{background:#9aa3b2}
+.c.boom{background:#d43c3c}
+.c.cur{outline:3px solid var(--acc);outline-offset:1px}
+.c.press{filter:brightness(.88)}
+.n1{color:#4cc9f0}.n2{color:#8ac926}.n3{color:#ff6b6b}.n4{color:#b8a5ff}.n5{color:#ffb347}.n6{color:#2ec4b6}.n7{color:#f1f1f1}.n8{color:#9a9a9f}
+.c.o.n1,.c.o.n2,.c.o.n3,.c.o.n4,.c.o.n5,.c.o.n6,.c.o.n7,.c.o.n8{text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.tools{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.mode{display:flex;gap:4px;background:var(--card);border-radius:14px;padding:4px}
+.mode button{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--ink);font-size:16px}
+.mode button[aria-pressed=true]{background:var(--acc);color:var(--onacc)}
+.mode svg{width:22px;height:22px}
+.zoom{display:flex;gap:4px}
+.zoom button{min-width:46px;min-height:48px;padding:0;font-size:22px;background:var(--card);color:var(--ink)}
+.zoom button:disabled{opacity:.35}
+.sub{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);grid-column:1/-1}
+.sub button{min-height:34px;font-size:13px;padding:0 10px}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="bar">
+    <div class="count" title="Mines left to flag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4h11l-3 4 3 4H7z" fill="#ff5a3c"/></svg><span id="left">10</span></div>
+    <button class="ghost newg" id="newg">New game</button>
+    <div class="count" title="Time"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6" stroke-linecap="round"/></svg><span id="time">0</span></div>
+  </div>
+  <div class="fieldwrap" id="wrap"><div class="board" id="board" role="grid" aria-label="Minefield"></div></div>
+  <div class="tools">
+    <div class="mode" role="group" aria-label="What a tap does">
+      <button id="mDig" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M14.5 2.5l7 7-2 2-1.6-1.6-6.2 6.2.9.9-2.1 2.1-.9-.9L5 22H2v-3l3.8-4.6-.9-.9L7 11.4l.9.9 6.2-6.2L12.5 4.5z"/></svg>Dig</button>
+      <button id="mFlag" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4h11l-3 4 3 4H7z" fill="#ff5a3c"/></svg>Flag</button>
+    </div>
+    <div class="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zIn" aria-label="Zoom in">+</button></div>
+    <div class="sub"><span id="tip">Tip: press and hold a square to flag it.</span><button class="ghost" id="menu">Settings</button></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 130px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+.newbest{display:inline-block;background:var(--acc);color:var(--onacc);font-weight:800;border-radius:999px;padding:4px 14px;margin-top:4px}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">This field will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="box end" id="endBox"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const DIFFS=[{name:'Easy',w:9,h:9,m:10},{name:'Medium',w:16,h:16,m:40},{name:'Hard',w:16,h:30,m:99}];
+const MINE='<svg viewBox="-12 -12 24 24" aria-hidden="true"><g stroke="#10131c" stroke-width="2.2" stroke-linecap="round"><path d="M0 -10V10M-10 0H10M-7 -7L7 7M-7 7L7 -7"/></g><circle r="6.5" fill="#10131c"/><circle cx="-2.2" cy="-2.2" r="1.8" fill="#fff" opacity=".7"/></svg>';
+const FLAG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3" stroke="#10131c" stroke-width="2.6" stroke-linecap="round"/><path d="M8 4h11l-3 4 3 4H8z" fill="#e63b2e"/><path d="M4 21h7" stroke="#10131c" stroke-width="2.6" stroke-linecap="round"/></svg>';
+const WRONG='<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M7 9V-9" stroke="#10131c" stroke-width="2.2"/><path d="M-9 -9L9 9M9 -9L-9 9" stroke="#d43c3c" stroke-width="3.2" stroke-linecap="round"/></svg>';
+
+let S={diff:0,cs:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('minefield-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('minefield-settings',JSON.stringify(S))}catch(e){}};
+let BEST={};try{BEST=JSON.parse(localStorage.getItem('minefield-best')||'{}')||{}}catch(e){}
+const saveBest=()=>{try{localStorage.setItem('minefield-best',JSON.stringify(BEST))}catch(e){}};
+let G=null,tick=null,mode='dig',cur=-1;
+const saveGame=()=>{try{if(G&&!G.over&&G.started)localStorage.setItem('minefield-game',JSON.stringify(G));else localStorage.removeItem('minefield-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('minefield-game')||'null');return g&&g.started&&!g.over?g:null}catch(e){return null}};
+
+/* ---- confirm, and catch the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function toSetup(){
+  stopClock();saveGame();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+const fmt=s=>s<60?`${s} s`:`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+
+/* ---- setup ---- */
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]'))for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[seg.dataset.k]));
+  const rows=DIFFS.map((d,i)=>BEST[i]!=null?`<tr><td>${d.name}</td><td class="num">${fmt(BEST[i])}</td></tr>`:'').join('');
+  $('bestCard').hidden=!rows;$('bestRows').innerHTML=rows;
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`${DIFFS[g.diff].name} field, ${fmt(Math.floor(g.elapsed/1000))} in.`;
+  /* hero: a small finished corner of a field */
+  const H=[['1','2','f','1',''],['2','f','3','2',''],['f','3','f','1',''],['1','2','1','2','1'],['','','','1','f']];
+  $('hero').innerHTML=`<div class="board" style="--cs:min(44px,11.5vw);grid-template-columns:repeat(5,var(--cs));pointer-events:none;border-radius:14px;background:var(--hole)">`+
+    H.flat().map(v=>v==='f'?`<div class="c">${FLAG}</div>`:`<div class="c o ${v?'n'+v:'n0'}">${v}</div>`).join('')+'</div>';
+}
+for(const seg of document.querySelectorAll('.seg[data-k]'))seg.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[seg.dataset.k]=+b.dataset.v;save();drawSetup()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved field will be lost.','New game',newGame);else newGame()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- the field ----
+   G.mine[i] 1 for a mine; G.st[i] 0 covered, 1 flagged, 2 dug.
+   Mines are laid on the first dig, away from that square and its neighbours. */
+function newGame(){
+  stopClock();$('end').hidden=true;
+  const d=DIFFS[S.diff];
+  /* the hard field is tall on a phone held upright, and wide on a screen held sideways */
+  const wide=S.diff===2&&innerWidth>innerHeight;
+  G={diff:S.diff,w:wide?d.h:d.w,h:wide?d.w:d.h,m:d.m,mine:null,st:Array(d.w*d.h).fill(0),started:false,over:false,won:false,elapsed:0,boom:-1};
+  enter();
+}
+const nb=i=>{const x=i%G.w,y=Math.floor(i/G.w),o=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<G.w&&Y<G.h)o.push(Y*G.w+X)}return o};
+const count=i=>nb(i).reduce((s,j)=>s+G.mine[j],0);
+function layMines(safe){
+  const n=G.w*G.h,keep=new Set([safe,...nb(safe)]);
+  let pool=[...Array(n).keys()].filter(i=>!keep.has(i));
+  if(pool.length<G.m)pool=[...Array(n).keys()].filter(i=>i!==safe);
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  G.mine=Array(n).fill(0);for(const i of pool.slice(0,G.m))G.mine[i]=1;
+}
+function enter(){
+  const b=$('board');
+  b.style.gridTemplateColumns=`repeat(${G.w},var(--cs))`;
+  b.innerHTML=Array.from({length:G.w*G.h},(_,i)=>`<div class="c" data-i="${i}" role="gridcell"></div>`).join('');
+  show('s-play');
+  if(!S.cs[G.diff+'|'+G.w])fit();else setCs(S.cs[G.diff+'|'+G.w]);
+  for(let i=0;i<G.w*G.h;i++)paint(i);
+  drawCounts();
+  if(G.started&&!G.over)startClock();
+  setMode('dig');
+}
+
+/* ---- zoom: the field scrolls when it is bigger than the screen ---- */
+const CS_MIN=19,CS_MAX=64;
+function setCs(cs){
+  cs=Math.max(CS_MIN,Math.min(CS_MAX,Math.floor(cs*10)/10));
+  const wrap=$('wrap'),old=parseFloat($('board').style.getPropertyValue('--cs'))||cs;
+  /* keep the middle of the view in the middle while zooming */
+  const cx=(wrap.scrollLeft+wrap.clientWidth/2)/old,cy=(wrap.scrollTop+wrap.clientHeight/2)/old;
+  $('board').style.setProperty('--cs',cs+'px');
+  const fits=$('board').scrollWidth<=wrap.clientWidth&&$('board').scrollHeight<=wrap.clientHeight;
+  wrap.classList.toggle('fits',fits);
+  wrap.scrollLeft=cx*cs-wrap.clientWidth/2;wrap.scrollTop=cy*cs-wrap.clientHeight/2;
+  $('zOut').disabled=cs<=CS_MIN;$('zIn').disabled=cs>=CS_MAX;
+  S.cs[G.diff+'|'+G.w]=cs;save();
+}
+/* fit the width of the field to the screen, but never smaller than a comfortable tap */
+function fit(){
+  const wrap=$('wrap'),pad=8,size=(px,k)=>(px-pad-1)/(k+(k-1)*.06);  /* the gap between squares is 6% of a square */
+  const byW=size(wrap.clientWidth,G.w),byH=size(wrap.clientHeight,G.h);
+  /* fit the whole field if the squares stay big enough to tap; otherwise fit the width and scroll down */
+  setCs(Math.min(byW,byH)>=28?Math.min(52,byW,byH):Math.max(CS_MIN,Math.min(52,byW)));
+}
+$('zIn').onclick=()=>setCs(parseFloat($('board').style.getPropertyValue('--cs'))+6);
+$('zOut').onclick=()=>setCs(parseFloat($('board').style.getPropertyValue('--cs'))-6);
+$('wrap').addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();setCs(parseFloat($('board').style.getPropertyValue('--cs'))*(e.deltaY<0?1.1:0.9))},{passive:false});
+addEventListener('resize',()=>{if(G&&!$('s-play').hidden)setCs(parseFloat($('board').style.getPropertyValue('--cs')))});
+
+/* ---- drawing ---- */
+const cell=i=>$('board').children[i];
+function paint(i){
+  const c=cell(i),st=G.st[i];
+  let cls='c',h='';
+  if(G.over&&G.mine&&G.mine[i]&&st!==1){cls+=' o mine'+(i===G.boom?' boom':'');h=MINE}
+  else if(G.over&&st===1&&G.mine&&!G.mine[i]){cls+=' o';h=WRONG}
+  else if(st===1)h=FLAG;
+  else if(st===2){const n=count(i);cls+=' o n'+n;h=n?String(n):''}
+  if(i===cur)cls+=' cur';
+  if(c.className!==cls)c.className=cls;
+  if(c.innerHTML!==h)c.innerHTML=h;
+  c.setAttribute('aria-label',st===2?(count(i)?count(i)+' mines next to this':'empty'):st===1?'flagged':'hidden');
+}
+function drawCounts(){
+  $('left').textContent=G.m-G.st.filter(s=>s===1).length;
+  $('time').textContent=Math.floor(G.elapsed/1000);
+}
+function startClock(){
+  stopClock();let last=performance.now();
+  tick=setInterval(()=>{const now=performance.now();G.elapsed+=now-last;last=now;$('time').textContent=Math.floor(G.elapsed/1000);if(Math.floor(G.elapsed/1000)%5===0)saveGame()},250);
+}
+function stopClock(){clearInterval(tick);tick=null}
+document.addEventListener('visibilitychange',()=>{if(!G||G.over||!G.started||$('s-play').hidden)return;if(document.hidden){stopClock();saveGame()}else startClock()});
+
+/* ---- playing ---- */
+function dig(i){
+  if(G.over||G.st[i]!==0)return;
+  if(!G.started){layMines(i);G.started=true;startClock()}
+  if(G.mine[i]){G.boom=i;G.st[i]=2;return lose()}
+  /* open the square; spread through empty squares */
+  const stack=[i];
+  while(stack.length){
+    const j=stack.pop();if(G.st[j]!==0)continue;
+    G.st[j]=2;paint(j);
+    if(count(j)===0)for(const k of nb(j))if(G.st[k]===0&&!G.mine[k])stack.push(k);
+  }
+  checkWin();saveGame();
+}
+function flag(i){
+  if(G.over||G.st[i]===2)return;
+  G.st[i]=G.st[i]===1?0:1;paint(i);drawCounts();saveGame();
+  try{if(navigator.vibrate)navigator.vibrate(20)}catch(e){}
+}
+/* tap a number whose flags are all placed to dig all its other neighbours */
+function chord(i){
+  if(G.over||G.st[i]!==2)return;
+  const ns=nb(i),flags=ns.filter(j=>G.st[j]===1).length;
+  if(!count(i)||flags!==count(i))return;
+  for(const j of ns)if(G.st[j]===0){dig(j);if(G.over)return}
+}
+function act(i,how){
+  if(!G||G.over)return;
+  if(G.st[i]===2)return chord(i);
+  if(how==='flag')flag(i);else if(G.st[i]===0)dig(i);
+}
+function checkWin(){
+  if(G.st.filter(s=>s===2).length!==G.w*G.h-G.m)return;
+  G.over=true;G.won=true;stopClock();
+  for(let i=0;i<G.st.length;i++)if(G.mine[i]&&G.st[i]!==1){G.st[i]=1;paint(i)}
+  drawCounts();saveGame();finish();
+}
+function lose(){
+  G.over=true;stopClock();
+  for(let i=0;i<G.st.length;i++)paint(i);
+  try{if(navigator.vibrate)navigator.vibrate([80,40,120])}catch(e){}
+  saveGame();finish();
+}
+
+/* ---- input: tap does the current tool; press and hold always flags; right-click flags ---- */
+let press=null;
+$('board').addEventListener('pointerdown',e=>{
+  const c=e.target.closest('.c');if(!c||!G||G.over)return;
+  if(e.button===2)return;
+  const i=+c.dataset.i;
+  press={i,x:e.clientX,y:e.clientY,long:false,id:e.pointerId,el:c};
+  c.classList.add('press');
+  press.t=setTimeout(()=>{if(!press)return;press.long=true;c.classList.remove('press');act(i,mode==='dig'?'flag':'dig')},420);
+});
+const endPress=()=>{if(press){clearTimeout(press.t);press.el.classList.remove('press')}};
+$('board').addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){endPress();press=null}});
+$('board').addEventListener('pointercancel',()=>{endPress();press=null});
+$('board').addEventListener('pointerup',e=>{
+  if(!press)return;endPress();
+  const p=press;press=null;
+  if(p.long)return;
+  const c=e.target.closest('.c');if(!c||+c.dataset.i!==p.i)return;
+  act(p.i,mode);
+});
+$('board').addEventListener('contextmenu',e=>{e.preventDefault();const c=e.target.closest('.c');if(c&&G&&!G.over){endPress();press=null;act(+c.dataset.i,'flag')}});
+function setMode(m){mode=m;$('mDig').setAttribute('aria-pressed',String(m==='dig'));$('mFlag').setAttribute('aria-pressed',String(m==='flag'));
+  $('tip').textContent=m==='dig'?'Tip: press and hold a square to flag it.':'Flag mode: tap to flag. Press and hold to dig.'}
+$('mDig').onclick=()=>setMode('dig');
+$('mFlag').onclick=()=>setMode('flag');
+/* keyboard: arrows move, Enter or Space digs, F flags */
+addEventListener('keydown',e=>{
+  if(!G||$('s-play').hidden||!$('confirm').hidden||!$('end').hidden)return;
+  const k=e.key,old=cur;
+  if(cur<0&&/^Arrow/.test(k)){cur=0}
+  else if(k==='ArrowLeft'&&cur%G.w>0)cur--;
+  else if(k==='ArrowRight'&&cur%G.w<G.w-1)cur++;
+  else if(k==='ArrowUp'&&cur>=G.w)cur-=G.w;
+  else if(k==='ArrowDown'&&cur<G.w*(G.h-1))cur+=G.w;
+  else if((k==='Enter'||k===' ')&&cur>=0){e.preventDefault();act(cur,'dig');return}
+  else if((k==='f'||k==='F')&&cur>=0){act(cur,'flag');return}
+  else return;
+  e.preventDefault();if(old>=0)paint(old);paint(cur);cell(cur).scrollIntoView({block:'nearest',inline:'nearest'});
+});
+
+/* ---- end of a game ---- */
+function finish(){
+  const t=Math.floor(G.elapsed/1000),d=DIFFS[G.diff];let h;
+  if(G.won){
+    const old=BEST[G.diff],nb2=old==null||t<old;if(nb2){BEST[G.diff]=t;saveBest()}
+    h=`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" style="fill:var(--acc)" stroke="rgba(0,0,0,.45)" stroke-width="5"/><g transform="scale(2.6) translate(-12 -12)">${FLAG.replace(/<svg[^>]*>|<\/svg>/g,'')}</g></svg>
+      <h2 id="eTitle">Field cleared!</h2><p class="muted">${d.name} field in ${fmt(t)}.</p>${nb2&&old!=null?'<span class="newbest">New best time!</span>':old!=null?`<p class="muted">Best: ${fmt(old)}</p>`:''}`;
+  }else{
+    const safe=G.st.filter((s,i)=>s===2&&!G.mine[i]).length,need=G.w*G.h-G.m;
+    h=`<svg class="medal" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11.5" fill="#d43c3c"/>${MINE.replace(/<svg[^>]*>|<\/svg>/g,'').replace(/#10131c/g,'#1b1e27')}</svg>
+      <h2 id="eTitle">Boom!</h2><p class="muted">You found ${safe} of the ${need} safe squares. Have another go!</p>`;
+  }
+  h+=`<div class="row-btns"><button id="again">${G.won?'Play again':'Try again'}</button><button class="ghost" id="look">See the field</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:(G.won?600:1100));
+  $('endBox').onclick=e=>{
+    if(e.target.id==='again'){S.diff=G.diff;newGame()}
+    else if(e.target.id==='look')$('end').hidden=true;
+    else if(e.target.id==='toMenu')toSetup();
+  };
+}
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('newg').onclick=()=>{
+  if(G&&G.started&&!G.over)ask('Start a new game?','This field will be lost.','New game',()=>{S.diff=G.diff;newGame()});
+  else{S.diff=G.diff;newGame()}
+};
+$('menu').onclick=()=>toSetup();
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
