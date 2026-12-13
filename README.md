@@ -17,6 +17,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Minefield (mine-finding puzzle) | `minefield/` | https://jebbster88.github.io/webgames/minefield/ |
 | Pipe Twist (pipe puzzle) | `pipe-twist/` | https://jebbster88.github.io/webgames/pipe-twist/ |
 | Ludo | `ludo/` | https://jebbster88.github.io/webgames/ludo/ |
+| World Tycoon (property trading) | `world-tycoon/` | https://jebbster88.github.io/webgames/world-tycoon/ |
 
 ## Layout
 
