@@ -19,6 +19,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Ludo | `ludo/` | https://jebbster88.github.io/webgames/ludo/ |
 | World Tycoon (property trading) | `world-tycoon/` | https://jebbster88.github.io/webgames/world-tycoon/ |
 | Word Search (themed word lists) | `word-search/` | https://jebbster88.github.io/webgames/word-search/ |
+| Crossword (write with a stylus) | `crossword/` | https://jebbster88.github.io/webgames/crossword/ |
 
 ## Layout
 
@@ -75,3 +76,10 @@ python -m http.server 8000
 ```
 
 Then open http://localhost:8000/. Service workers work on `localhost` without HTTPS.
+
+## Crossword notes
+
+- The crossword is made for tablets with a stylus. A stroke belongs to the square under the middle of its ink. The app reads the letter when the pen has been lifted for a moment, and shows its other guesses along the bottom.
+- Handwriting is read in the page with a $P point-cloud recogniser. It has built-in letter shapes, and it learns from "Teach the app" and from each letter the player picks at the bottom. These samples stay in `localStorage` under `crossword-ink`.
+- Players can add .puz, .ipuz and .jpz files, or a .zip of them. Added puzzles are kept in `localStorage` under `crossword-lib`.
+- The kids puzzles are in `crossword/puzzles/kids.json`. To change them, edit `tools/crossword-kids/words.py` and run `python3 tools/crossword-kids/build.py` from the repository root.
