@@ -18,6 +18,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Pipe Twist (pipe puzzle) | `pipe-twist/` | https://jebbster88.github.io/webgames/pipe-twist/ |
 | Ludo | `ludo/` | https://jebbster88.github.io/webgames/ludo/ |
 | World Tycoon (property trading) | `world-tycoon/` | https://jebbster88.github.io/webgames/world-tycoon/ |
+| Word Search (themed word lists) | `word-search/` | https://jebbster88.github.io/webgames/word-search/ |
 
 ## Layout
 
