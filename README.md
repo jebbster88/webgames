@@ -20,6 +20,7 @@ Live site: https://jebbster88.github.io/webgames/
 | World Tycoon (property trading) | `world-tycoon/` | https://jebbster88.github.io/webgames/world-tycoon/ |
 | Word Search (themed word lists) | `word-search/` | https://jebbster88.github.io/webgames/word-search/ |
 | Crossword (write with a stylus) | `crossword/` | https://jebbster88.github.io/webgames/crossword/ |
+| Five Dice (dice and scorecard) | `five-dice/` | https://jebbster88.github.io/webgames/five-dice/ |
 
 ## Layout
 

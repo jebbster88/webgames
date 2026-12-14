@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Dice</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* VOICE: friendly family dice game, sister to the other games on this site.
+   IDEA: roll five dice up to three times a turn and fill in a scorecard of 13 boxes.
+   PICTURE: a row of chunky cream dice; held dice drop into a tray and glow.
+   LAYOUT: whose turn on top, then the dice, then the buttons, then the scorecard. */
+main{max-width:760px;margin:0 auto;padding:16px 14px 0}
+body.playing main{max-width:none;padding:0 clamp(8px,2vw,24px)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.field.col{flex-direction:column;align-items:stretch;gap:8px}.field.col .seg{justify-content:flex-start}.field.col .seg button{flex:1}
+.seg button{min-width:44px;padding:0 10px;background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.prow{justify-content:flex-start;gap:8px}.prow input{flex:1;width:auto;min-width:0}
+.prow .kind{flex:none}.prow .kind button{min-height:40px;font-size:13px;padding:0 8px}
+.prow .kind button svg{width:16px;height:16px;vertical-align:-3px}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
+.hero{display:flex;justify-content:center;gap:10px;margin:14px 0 6px}
+.hero svg{width:min(52px,15vw);height:auto;display:block;filter:drop-shadow(0 4px 0 rgba(0,0,0,.35))}
+.hero svg:nth-child(odd){transform:rotate(-8deg)}.hero svg:nth-child(even){transform:rotate(7deg) translateY(4px)}
+.resume{margin:12px 0 0}.resume .muted{margin:6px 2px 0}
+@media (min-width:700px){.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.cards .card{margin:0}}
+</style>
+<section class="screen setup" id="s-setup">
+  <h1>Five Dice</h1>
+  <p class="muted">Roll five dice up to three times a turn. Keep the ones you like, then fill in one box on your scorecard. After 13 rounds, the highest score wins.</p>
+  <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="resume" id="resumeBox" hidden><button class="big" id="resume">Carry on last game</button><p class="muted" id="resumeInfo"></p></div>
+  <div class="cards">
+  <div class="card">
+    <div class="field col"><span>Players</span><div class="seg" data-k="n"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
+    <div id="players"></div>
+    <p class="hint">Pass the phone round. Any seat can be played by the phone.</p>
+  </div>
+  <div class="card">
+    <div class="field col"><span>Extra Five of a Kind</span><div class="seg" data-k="bonus"><button data-v="1">Bonus on</button><button data-v="0">Off</button></div>
+      <p class="hint">With the bonus on, each extra Five of a Kind scores 100 more, if you already have 50 in the Five of a Kind box. How to score explains where it goes.</p></div>
+    <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
+    <p class="hint" id="bestInfo"></p>
+  </div>
+  </div>
+  <button class="big" id="go">Start game</button>
+  <button class="ghost big" id="helpBtn" style="margin-top:8px">How to score</button>
+  <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
+  <p class="muted" style="margin-top:10px">Names, settings, your best score and a game in progress are remembered on this device.</p>
+</section>
+
+<style>
+.play{display:grid;height:100dvh;padding-top:10px;grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"top" "tray" "acts" "card";gap:10px}
+.top{grid-area:top;display:flex;align-items:center;gap:10px}
+.top .badge{width:22px;height:22px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25)}
+.top h2{margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .rnd{color:var(--muted);font-size:14px;white-space:nowrap}
+.top button{min-height:36px;font-size:13px;padding:0 10px}
+.tray{grid-area:tray;display:flex;justify-content:center;gap:clamp(6px,2.5vw,14px);background:var(--board);border-radius:18px;padding:12px 8px 8px}
+.die{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;-webkit-tap-highlight-color:transparent;border-radius:14px}
+.die svg{width:clamp(48px,15vw,72px);height:auto;display:block;transition:transform .15s;filter:drop-shadow(0 4px 0 rgba(0,0,0,.35))}
+.die span{font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--acc);visibility:hidden;height:15px}
+.die.held svg{transform:translateY(5px);filter:drop-shadow(0 0 0 rgba(0,0,0,0))}
+.die.held svg rect{stroke:var(--acc);stroke-width:5}
+.die.held span{visibility:visible}
+.die:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.die[aria-disabled=true]{cursor:default}
+.tray.roll .die:not(.held) svg{animation:tumble .5s cubic-bezier(.3,1.4,.5,1)}
+@keyframes tumble{0%{transform:translateY(-14px) rotate(-90deg) scale(.85)}60%{transform:translateY(3px) rotate(12deg)}}
+.acts{grid-area:acts;display:flex;gap:8px}
+.acts button{flex:1;min-height:52px}
+.acts .say{flex:1;margin:0;align-self:center;color:var(--muted);text-align:center}
+.cardwrap{grid-area:card;overflow:auto;min-height:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+table.sc{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.sc th,.sc td{padding:0 4px;height:29px;text-align:center;border-bottom:1px solid color-mix(in srgb,var(--muted) 18%,transparent)}
+.sc th:first-child,.sc td:first-child{text-align:left;padding-left:2px;white-space:nowrap}
+.sc thead th{font-size:12px;font-weight:600;color:var(--muted);height:30px;position:sticky;top:0;background:var(--bg);z-index:1}
+.sc thead th .dot{width:10px;height:10px;vertical-align:-1px;margin-right:3px}
+.sc thead th.now{color:var(--ink)}
+.sc td.now,.sc th.now{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.sc tr.sub td{font-weight:600;color:var(--muted);font-size:13px;border-bottom-width:2px}
+.sc tr.tot td{font-weight:800;font-size:16px;height:36px;border-bottom:0}
+.sc td small{color:var(--muted);font-size:11px;margin-left:4px}
+.sc tr.pick{cursor:pointer}
+.sc .pot{all:unset;cursor:pointer;display:block;width:100%;height:27px;line-height:27px;border-radius:8px;font-weight:600;color:var(--acc)}
+.sc .pot.zero{color:var(--muted);font-weight:400}
+.sc .pot.sel{background:var(--acc);color:var(--bg)}
+.sc .pot:focus-visible{outline:2px solid var(--acc)}
+.sc .done{font-weight:600}
+@media (min-width:760px) and (min-aspect-ratio:5/4){
+  .play{grid-template-columns:minmax(0,1fr) minmax(360px,460px);grid-template-rows:auto auto auto 1fr;grid-template-areas:"top card" "tray card" "acts card" ". card";column-gap:28px;padding-block:16px}
+  .tray{padding:22px 10px 14px}.die svg{width:clamp(56px,7vw,92px)}
+}
+</style>
+<section class="screen play" id="s-play" hidden>
+  <div class="top"><span class="badge" id="badge"></span><h2 id="turn"></h2><span class="rnd" id="rnd"></span><button class="ghost" id="menu">Settings</button></div>
+  <div class="tray" id="tray" role="group" aria-label="Dice. Tap a die to keep it."></div>
+  <div class="acts" id="acts"></div>
+  <div class="cardwrap"><table class="sc" id="sc"></table></div>
+</section>
+
+</main>
+
+<style>
+.modal .box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:440px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.4);max-height:calc(100dvh - 40px);overflow:auto}
+.modal .row-btns{margin-top:16px;flex-wrap:wrap}.modal .row-btns button{flex:1 1 120px}
+.box.end{text-align:center}.box.end h2{font-size:28px}
+.box.end .medal{width:84px;height:84px;margin:0 auto 6px;display:block;animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg)}}
+.box table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px;text-align:left}
+.box th,.box td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+.help dl{margin:8px 0 0;font-size:15px}.help dt{font-weight:600;margin-top:8px}.help dd{margin:0;color:var(--muted)}
+</style>
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="box">
+    <h2 id="cTitle">Start a new game?</h2>
+    <p id="cText" class="muted">The game in progress will be lost.</p>
+    <div class="row-btns"><button class="ghost" id="cNo">Keep playing</button><button id="cYes">New game</button></div>
+  </div>
+</div>
+<div class="modal" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="hTitle">
+  <div class="box help">
+    <h2 id="hTitle">How to score</h2>
+    <p class="muted" style="margin:0">On your turn, roll up to three times. Between rolls, tap dice to keep them. Then pick one empty box. If nothing fits, you must put 0 in a box.</p>
+    <dl>
+      <dt>Ones to Sixes</dt><dd>Add up the dice showing that number.</dd>
+      <dt>Bonus</dt><dd>If Ones to Sixes add up to 63 or more, you get 35 extra. 63 is three of each number.</dd>
+      <dt>Three of a Kind, Four of a Kind</dt><dd>At least 3 (or 4) dice the same. Score the total of all five dice.</dd>
+      <dt>Full House</dt><dd>Three of one number and two of another. Scores 25.</dd>
+      <dt>Small Straight</dt><dd>Four numbers in a row, such as 2 3 4 5. Scores 30.</dd>
+      <dt>Large Straight</dt><dd>Five numbers in a row. Scores 40.</dd>
+      <dt>Five of a Kind</dt><dd>All five dice the same. Scores 50.</dd>
+      <dt>Chance</dt><dd>Any dice. Score the total.</dd>
+      <dt>More Five of a Kinds</dt><dd>If the Five of a Kind box is already filled, a new Five of a Kind must go in the matching box from Ones to Sixes. If that box is full, it can go in any other box, and it counts as a Full House or a straight. With the bonus on, and 50 in the Five of a Kind box, it also scores 100 extra.</dd>
+    </dl>
+    <div class="row-btns"><button id="hClose">Got it</button></div>
+  </div>
+</div>
+<div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle"><div class="box end" id="endBox"></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const wait=ms=>new Promise(r=>setTimeout(r,reduce.matches?Math.min(ms,30):ms));
+const r6=()=>1+Math.floor(Math.random()*6);
+const ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="11" y="1" width="2" height="4"/><rect x="4" y="5" width="16" height="12" rx="3"/><circle cx="9" cy="11" r="1.8" style="fill:var(--card)"/><circle cx="15" cy="11" r="1.8" style="fill:var(--card)"/><rect x="7" y="18" width="10" height="5" rx="1.5"/><rect x="1" y="9" width="2" height="5" rx="1"/><rect x="21" y="9" width="2" height="5" rx="1"/></svg>';
+const SEATS=[{n:'Red',c:'#ef4444'},{n:'Blue',c:'#3b82f6'},{n:'Green',c:'#22c55e'},{n:'Yellow',c:'#facc15'},{n:'Purple',c:'#a855f7'},{n:'Orange',c:'#f97316'}];
+const PIPS={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]};
+const dieSVG=v=>`<svg viewBox="-32 -32 64 64" aria-hidden="true"><rect x="-29" y="-29" width="58" height="58" rx="13" fill="#f6f1e3" stroke="rgba(0,0,0,.3)" stroke-width="3"/>${v?(PIPS[v]).map(([x,y])=>`<circle cx="${x*15}" cy="${y*15}" r="6" fill="${v===1?'#e23b3b':'#1b1e27'}"/>`).join(''):'<text y="9" text-anchor="middle" font-size="26" font-weight="800" fill="#b9b2a2" font-family="Rubik,system-ui,sans-serif">?</text>'}</svg>`;
+
+/* ---- the 13 boxes ---- */
+const CATS=[
+ {n:'Ones'},{n:'Twos'},{n:'Threes'},{n:'Fours'},{n:'Fives'},{n:'Sixes'},
+ {n:'Three of a Kind'},{n:'Four of a Kind'},{n:'Full House',f:25},{n:'Small Straight',f:30},{n:'Large Straight',f:40},{n:'Five of a Kind',f:50},{n:'Chance'}];
+const FIVE=11;
+const countsOf=d=>{const c=[0,0,0,0,0,0];for(const v of d)c[v-1]++;return c};
+const sumC=c=>c.reduce((t,n,i)=>t+n*(i+1),0);
+const runOf=(c,len)=>{let r=0;for(let i=0;i<6;i++){r=c[i]?r+1:0;if(r>=len)return true}return false};
+/* joker: a second Five of a Kind, once the Five of a Kind box is filled */
+const isJoker=(c,sc)=>c.includes(5)&&sc[FIVE]!=null;
+function scoreOf(ci,c,sc){
+  const s=sumC(c),mx=Math.max(...c),jk=isJoker(c,sc);
+  if(ci<6)return (ci+1)*c[ci];
+  switch(ci){
+    case 6:return mx>=3?s:0;
+    case 7:return mx>=4?s:0;
+    case 8:return (c.includes(3)&&c.includes(2))||jk?25:0;
+    case 9:return runOf(c,4)||jk?30:0;
+    case 10:return runOf(c,5)||jk?40:0;
+    case 11:return mx===5?50:0;
+    case 12:return s;
+  }
+}
+/* which empty boxes may be used for these dice */
+function allowed(c,sc){
+  const open=CATS.map((_,i)=>i).filter(i=>sc[i]==null);
+  if(!isJoker(c,sc))return open;
+  const face=c.indexOf(5);
+  if(sc[face]==null)return [face];
+  const lower=open.filter(i=>i>=6);
+  return lower.length?lower:open;
+}
+const extraBonus=(c,sc,rules)=>rules.bonus&&c.includes(5)&&sc[FIVE]===50;
+const upperOf=sc=>sc.slice(0,6).reduce((t,v)=>t+(v||0),0);
+const totals=P=>{const up=upperOf(P.sc),bonus=up>=63?35:0,low=P.sc.slice(6).reduce((t,v)=>t+(v||0),0);return {up,bonus,low,extra:P.extra*100,total:up+bonus+low+P.extra*100}};
+
+/* ---- settings and saving ---- */
+let S={n:2,names:SEATS.map(s=>s.n),kinds:[0,1,0,0,0,0],bonus:1};
+try{Object.assign(S,JSON.parse(localStorage.getItem('fivedice-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('fivedice-settings',JSON.stringify(S))}catch(e){}};
+let G=null,busy=false,aiT=null,seqN=0,sel=null,aiOn=false;
+const saveGame=()=>{try{if(G&&!G.over)localStorage.setItem('fivedice-game',JSON.stringify(G));else localStorage.removeItem('fivedice-game')}catch(e){}};
+const loadGame=()=>{try{const g=JSON.parse(localStorage.getItem('fivedice-game')||'null');return g&&g.ver===1&&g.pl&&!g.over?g:null}catch(e){return null}};
+const getBest=()=>{try{return JSON.parse(localStorage.getItem('fivedice-best')||'null')}catch(e){return null}};
+
+/* ---- confirm, help, and the Android back gesture ---- */
+let onYes=null,ignorePop=false;
+function ask(title,text,yesLabel,yes){$('cTitle').textContent=title;$('cText').textContent=text;$('cYes').textContent=yesLabel;onYes=yes;$('confirm').hidden=false;$('cNo').focus()}
+function closeAsk(){$('confirm').hidden=true;onYes=null;queueAI()}
+$('cNo').onclick=closeAsk;
+$('cYes').onclick=()=>{const f=onYes;closeAsk();if(f)f()};
+$('confirm').onclick=e=>{if(e.target.id==='confirm')closeAsk()};
+$('helpBtn').onclick=()=>{$('help').hidden=false;$('hClose').focus()};
+$('hClose').onclick=()=>{$('help').hidden=true};
+$('help').onclick=e=>{if(e.target.id==='help')$('help').hidden=true};
+function guard(){try{if(!(history.state&&history.state.pr))history.pushState({pr:1},'')}catch(e){}}
+function stopAll(){clearTimeout(aiT);aiT=null;seqN++;busy=false;aiOn=false}
+function toSetup(){
+  stopAll();$('end').hidden=true;drawSetup();show('s-setup');
+  try{if(history.state&&history.state.pr){ignorePop=true;history.back()}}catch(e){}
+}
+addEventListener('popstate',()=>{
+  if(ignorePop){ignorePop=false;return}
+  if(!$('confirm').hidden){closeAsk();guard();return}
+  if(!$('help').hidden){$('help').hidden=true;guard();return}
+  if(!$('s-play').hidden)toSetup();
+});
+function show(id){
+  for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);
+  document.body.classList.toggle('playing',id==='s-play');
+  if(id!=='s-setup')guard();
+}
+
+/* ---- setup ---- */
+const pname=(g,i)=>g.pl[i].kind?`${SEATS[i].n} phone`:g.pl[i].name;
+const name=i=>pname(G,i);
+function drawSetup(){
+  GameKit.drawSchemes();
+  for(const seg of document.querySelectorAll('.seg[data-k]'))for(const b of seg.children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S[seg.dataset.k]));
+  $('players').innerHTML=[...Array(S.n)].map((_,s)=>`<div class="field prow"><span class="dot" style="background:${SEATS[s].c};width:14px;height:14px"></span>
+    <input type="text" data-s="${s}" maxlength="12" autocomplete="off" aria-label="${SEATS[s].n} player name" value="${esc(S.names[s])}" ${S.kinds[s]?'disabled':''}>
+    <div class="seg kind" data-s="${s}"><button data-v="0" aria-pressed="${!S.kinds[s]}">Person</button><button data-v="1" aria-pressed="${!!S.kinds[s]}" aria-label="Phone">${ICON}</button></div></div>`).join('');
+  $('hero').innerHTML=[5,5,5,5,5].map(dieSVG).join('');
+  const b=getBest();$('bestInfo').textContent=b?`Best score on this device: ${b.score} by ${b.name}.`:'';
+  const g=loadGame();$('resumeBox').hidden=!g;
+  if(g)$('resumeInfo').textContent=`Round ${g.round} of 13. `+g.pl.map((p,i)=>`${pname(g,i)} ${totals(p).total}`).join(', ')+'.';
+}
+for(const seg of document.querySelectorAll('.card .seg[data-k]'))seg.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[seg.dataset.k]=+b.dataset.v;save();drawSetup()};
+$('players').oninput=e=>{const s=+e.target.dataset.s;S.names[s]=e.target.value.trim()||SEATS[s].n;save()};
+$('players').onclick=e=>{const b=e.target.closest('.kind button');if(!b)return;const s=+b.closest('.kind').dataset.s;S.kinds[s]=+b.dataset.v;save();drawSetup()};
+$('go').onclick=()=>{if(loadGame())ask('Start a new game?','Your saved game will be lost.','New game',newGame);else newGame()};
+$('resume').onclick=()=>{const g=loadGame();if(!g)return drawSetup();G=g;enter()};
+GameKit.bindSchemes(()=>drawSetup());
+
+/* ---- game ---- */
+function newGame(){
+  stopAll();$('end').hidden=true;
+  G={ver:1,rules:{bonus:S.bonus},pl:[...Array(S.n)].map((_,i)=>({name:S.names[i]||SEATS[i].n,kind:S.kinds[i],sc:Array(13).fill(null),extra:0})),
+     turn:0,round:1,dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,over:false,say:''};
+  enter();
+}
+function enter(){busy=false;sel=null;show('s-play');if(G.over){render();return finish()}step()}
+function step(){render();saveGame();queueAI()}
+
+function render(){
+  const t=G.turn,P=G.pl[t];
+  $('badge').style.background=SEATS[t].c;
+  $('turn').textContent=G.over?'Game over':G.pl.length===1?'Your turn':`${name(t)}'s turn`;
+  $('rnd').textContent=`Round ${Math.min(G.round,13)}/13`;
+  drawTray();drawActs();drawCard();
+}
+const canHold=()=>!G.over&&!busy&&!G.pl[G.turn].kind&&G.rolls>0&&G.rolls<3;
+function drawTray(){
+  const h=canHold();
+  $('tray').innerHTML=G.dice.map((v,i)=>`<button class="die${G.held[i]?' held':''}" data-i="${i}" aria-pressed="${G.held[i]}" aria-disabled="${!h}" aria-label="${v?`Die showing ${v}`:'Not rolled'}${G.held[i]?', kept':''}">${dieSVG(v)}<span>KEEP</span></button>`).join('');
+}
+function drawActs(){
+  const P=G.pl[G.turn],human=!P.kind;
+  if(G.over){$('acts').innerHTML='<button id="aResults">See the results</button>';return}
+  if(!human){$('acts').innerHTML=`<p class="say">${esc(name(G.turn))} is playing…</p>`;return}
+  const left=3-G.rolls,c=countsOf(G.dice);
+  const rollBtn=`<button id="aRoll" class="${sel!=null?'ghost':''}" ${left<=0||busy||G.held.every(Boolean)?'disabled':''}>${G.rolls?`Roll again (${left} left)`:'Roll'}</button>`;
+  const scoreBtn=sel!=null?`<button id="aScore" ${busy?'disabled':''}>Score ${scoreOf(sel,c,P.sc)+(extraBonus(c,P.sc,G.rules)?100:0)} in ${CATS[sel].n}</button>`:'';
+  const hint=G.rolls===3&&sel==null?`<p class="say">Pick a box to score.</p>`:'';
+  $('acts').innerHTML=hint||rollBtn+scoreBtn;
+}
+function drawCard(){
+  const t=G.turn,P=G.pl[t],c=countsOf(G.dice),live=!G.over&&G.rolls>0&&!P.kind&&!busy,ok=live?allowed(c,P.sc):[];
+  const showPot=!G.over&&G.rolls>0&&!busy;
+  const head=`<thead><tr><th scope="col" aria-label="Box"></th>${G.pl.map((p,i)=>`<th scope="col" class="${i===t&&!G.over?'now':''}"><span class="dot" style="background:${SEATS[i].c}"></span>${esc(name(i).slice(0,7))}</th>`).join('')}</tr></thead>`;
+  const cell=(i,ci)=>{
+    const p=G.pl[i],v=p.sc[ci],now=i===t&&!G.over?' class="now"':'';
+    if(v!=null)return `<td${now}><span class="done">${v}</span></td>`;
+    if(i===t&&showPot){
+      const s=scoreOf(ci,c,p.sc);
+      if(live&&ok.includes(ci))return `<td${now}><button class="pot${s?'':' zero'}${sel===ci?' sel':''}" data-c="${ci}" aria-label="Score ${s} in ${CATS[ci].n}">${s}</button></td>`;
+      return `<td${now}></td>`;
+    }
+    return `<td${now}></td>`;
+  };
+  const row=ci=>`<tr class="${G.rolls>0&&!P.kind&&ok.includes(ci)?'pick':''}" data-c="${ci}"><td>${CATS[ci].n}${CATS[ci].f?`<small>${CATS[ci].f}</small>`:''}</td>${G.pl.map((_,i)=>cell(i,ci)).join('')}</tr>`;
+  const sub=(label,f)=>`<tr class="sub"><td>${label}</td>${G.pl.map((p,i)=>`<td${i===t&&!G.over?' class="now"':''}>${f(p)}</td>`).join('')}</tr>`;
+  let b='';
+  for(let ci=0;ci<6;ci++)b+=row(ci);
+  b+=sub('Bonus <small>63+ gives 35</small>',p=>{const u=upperOf(p.sc);return u>=63?'35':p.sc.slice(0,6).every(v=>v!=null)?'0':`<small style="margin:0">${u}/63</small>`});
+  for(let ci=6;ci<13;ci++)b+=row(ci);
+  if(G.rules.bonus)b+=sub('Extra Five of a Kind',p=>p.extra?p.extra*100:'');
+  b+=`<tr class="tot"><td>Total</td>${G.pl.map((p,i)=>`<td${i===t&&!G.over?' class="now"':''}>${totals(p).total}</td>`).join('')}</tr>`;
+  $('sc').innerHTML=head+'<tbody>'+b+'</tbody>';
+}
+$('tray').onclick=e=>{
+  const d=e.target.closest('.die');if(!d||!canHold())return;
+  const i=+d.dataset.i;G.held[i]=!G.held[i];drawTray();drawActs();saveGame();
+};
+$('sc').onclick=e=>{
+  if(!G||G.over||busy||G.rolls===0||G.pl[G.turn].kind)return;
+  const tr=e.target.closest('tr[data-c]');if(!tr)return;
+  const ci=+tr.dataset.c;if(!allowed(countsOf(G.dice),G.pl[G.turn].sc).includes(ci))return;
+  sel=sel===ci?null:ci;drawCard();drawActs();
+};
+$('acts').onclick=e=>{
+  const id=e.target.closest('button')?.id;if(!id||busy||!G)return;
+  if(id==='aResults')return finish();
+  if(G.pl[G.turn].kind)return;
+  if(id==='aRoll')roll();
+  if(id==='aScore'&&sel!=null)score(sel);
+};
+
+async function roll(){
+  if(busy||G.over||G.rolls>=3||G.held.every(Boolean))return;
+  busy=true;sel=null;const seq=seqN;
+  const tray=$('tray');
+  for(let k=0;k<5;k++){G.dice=G.dice.map((v,i)=>G.held[i]?v:r6());drawTray();if(k===0){tray.classList.remove('roll');void tray.offsetWidth;tray.classList.add('roll')}await wait(70);if(seq!==seqN)return}
+  G.dice=G.dice.map((v,i)=>G.held[i]?v:r6());G.rolls++;
+  if(G.rolls===3)G.held=G.held.map(()=>false);
+  busy=false;step();
+}
+function score(ci){
+  const P=G.pl[G.turn],c=countsOf(G.dice);
+  if(!allowed(c,P.sc).includes(ci))return;
+  if(extraBonus(c,P.sc,G.rules))P.extra++;
+  P.sc[ci]=scoreOf(ci,c,P.sc);sel=null;
+  let t=G.turn+1;if(t>=G.pl.length){t=0;G.round++}
+  G.turn=t;G.dice=[0,0,0,0,0];G.held=[false,false,false,false,false];G.rolls=0;
+  if(G.round>13){G.over=true;G.round=13;render();saveGame();return finish()}
+  step();
+}
+
+/* ---- the phone's players ----
+   The phone looks ahead over every way to keep dice, using the exact odds.
+   Dice are stored as counts of each face, packed into one number (base 6), so
+   adding a kept set and a new roll is just adding their numbers. */
+const KEY=c=>c.reduce((k,n,i)=>k+n*6**i,0);
+const FACT=[1,1,2,6,24,120];
+const ROLLS=[...Array(6)].map((_,n)=>{const out=[];const rec=(f,left,c)=>{if(f===5){c[5]=left;let w=FACT[n];for(const x of c)w/=FACT[x];out.push({k:KEY(c),p:w/6**n,c:c.slice()});return}for(let x=0;x<=left;x++){c[f]=x;rec(f+1,left-x,c)}};rec(0,n,[0,0,0,0,0,0]);return out});
+const STATES=ROLLS[5];
+const subsets=c=>{const out=[];const rec=(f,h)=>{if(f===6){out.push(h.slice());return}for(let x=0;x<=c[f];x++){h[f]=x;rec(f+1,h)}h[f]=0};rec(0,[0,0,0,0,0,0]);return out};
+const SUBS=new Map(STATES.map(s=>[s.k,subsets(s.c).map(h=>({h,k:KEY(h),n:5-h.reduce((a,b)=>a+b,0)}))]));
+/* average scores in good play: using a box for less than this costs you */
+const PAR=[2.1,5.3,8.6,12.2,15.7,19.2,21.7,13.1,22.6,29.5,32.7,16.9,22];
+function util(ci,c,P,rules){
+  const s=scoreOf(ci,c,P.sc);let u=s-PAR[ci];
+  if(ci<6&&upperOf(P.sc)<63){const need=3*(ci+1);u+=s>=need?5+(s-need)*.5:-(need-s)*.6}
+  if(extraBonus(c,P.sc,rules))u+=100;
+  return u;
+}
+function plan(P,rules){
+  const V0=new Float64Array(46656),best0=new Map();
+  for(const s of STATES){let b=-1e9,bi=-1;for(const ci of allowed(s.c,P.sc)){const u=util(ci,s.c,P,rules);if(u>b){b=u;bi=ci}}V0[s.k]=b;best0.set(s.k,bi)}
+  const ev=(V,k)=>{let best=-1e9,bh=null;for(const H of SUBS.get(k)){let e=0;for(const o of ROLLS[H.n])e+=o.p*V[H.k+o.k];if(e>best+1e-9){best=e;bh=H.h}}return [best,bh]};
+  const V1=new Float64Array(46656);for(const s of STATES)V1[s.k]=ev(V0,s.k)[0];
+  return {V0,V1,best0,ev};
+}
+function queueAI(){
+  clearTimeout(aiT);
+  if(!G||G.over||busy||aiOn||$('s-play').hidden||!$('confirm').hidden||!G.pl[G.turn].kind)return;
+  const seq=seqN;aiT=setTimeout(()=>{if(seq===seqN&&!busy&&G&&!G.over)aiTurn(seq)},reduce.matches?20:600);
+}
+async function aiTurn(seq){
+  const t=G.turn,P=G.pl[t];aiOn=true;busy=true;render();
+  const pl=plan(P,G.rules);
+  while(true){
+    busy=false;await roll();busy=true;if(seq!==seqN)return;render();
+    await wait(700);if(seq!==seqN)return;
+    if(G.rolls>=3)break;
+    const k=KEY(countsOf(G.dice));
+    const [e,h]=pl.ev(G.rolls===1?pl.V1:pl.V0,k);
+    if(h.reduce((a,b)=>a+b,0)===5)break;
+    /* keep the chosen dice */
+    const need=h.slice();G.held=G.dice.map(v=>need[v-1]>0?(need[v-1]--,true):false);
+    render();await wait(650);if(seq!==seqN)return;
+  }
+  const ci=pl.best0.get(KEY(countsOf(G.dice)));
+  sel=ci;render();await wait(800);if(seq!==seqN)return;
+  busy=false;aiOn=false;score(ci);
+}
+
+/* ---- end of a game ---- */
+function finish(){
+  const order=G.pl.map((_,i)=>i).sort((a,b)=>totals(G.pl[b]).total-totals(G.pl[a]).total);
+  const top=totals(G.pl[order[0]]).total,winners=order.filter(i=>totals(G.pl[i]).total===top);
+  /* best score on this device: people only */
+  let best=getBest(),newBest=false;
+  for(const i of order){const P=G.pl[i];if(P.kind)continue;const s=totals(P).total;if(!best||s>best.score){best={score:s,name:name(i)};newBest=true}}
+  if(newBest)try{localStorage.setItem('fivedice-best',JSON.stringify(best))}catch(e){}
+  const w=order[0];
+  let h=`<svg class="medal" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="44" fill="${SEATS[w].c}" stroke="rgba(0,0,0,.45)" stroke-width="5"/><polygon transform="scale(.62) translate(-50 -52)" points="50,8 61,38 93,38 67,57 77,89 50,70 23,89 33,57 7,38 39,38" fill="#ffd60a" stroke="rgba(0,0,0,.4)" stroke-width="5"/></svg>`;
+  h+=G.pl.length===1?`<h2 id="eTitle">You scored ${top}</h2>`:winners.length>1?`<h2 id="eTitle">A tie on ${top}!</h2>`:`<h2 id="eTitle">${esc(name(w))} wins!</h2>`;
+  if(newBest)h+=`<p class="muted" style="margin:0">A new best score on this device!</p>`;
+  h+=`<table><thead><tr><th>Player</th><th class="num">Top</th><th class="num">Bonus</th><th class="num">Bottom</th><th class="num">Total</th></tr></thead><tbody>`+order.map(i=>{const T=totals(G.pl[i]);return `<tr><td><span class="dot" style="background:${SEATS[i].c};margin-right:6px;vertical-align:-1px"></span>${esc(name(i))}</td><td class="num">${T.up}</td><td class="num">${T.bonus}</td><td class="num">${T.low+T.extra}</td><td class="num"><b>${T.total}</b></td></tr>`}).join('')+'</tbody></table>';
+  h+=`<div class="row-btns"><button id="again">Play again</button><button class="ghost" id="look">See the scores</button><button class="ghost" id="toMenu">Settings</button></div>`;
+  $('endBox').innerHTML=h;
+  setTimeout(()=>{if(G&&G.over&&!$('s-play').hidden){$('end').hidden=false;$('again').focus()}},reduce.matches?0:600);
+}
+$('endBox').onclick=e=>{
+  if(e.target.id==='again')newGame();
+  else if(e.target.id==='look')$('end').hidden=true;
+  else if(e.target.id==='toMenu')toSetup();
+};
+$('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
+$('menu').onclick=()=>toSetup();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueAI()});
+
+drawSetup();
+GameKit.installable();
+}
+</script>
+</body>
+</html>
