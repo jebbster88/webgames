@@ -49,6 +49,7 @@ body.playing main{max-width:900px;padding:0 clamp(8px,2vw,24px)}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pager button{min-width:44px;padding:0 12px}
 td.num{font-variant-numeric:tabular-nums}
+.hint{font-size:14px;color:var(--muted);margin:2px 0 0}
 </style>
 <section class="screen setup" id="s-setup">
   <h1>Snug Fit</h1>
@@ -63,17 +64,19 @@ td.num{font-variant-numeric:tabular-nums}
       <div class="pager"><button class="ghost" id="prevPage" aria-label="Earlier levels">‹</button><span id="pageName"></span><button class="ghost" id="nextPage" aria-label="Later levels">›</button></div>
       <div class="levels" id="levels"></div>
     </div>
+    <div class="field col"><span>Clock</span><div class="seg" id="clockSeg"><button data-v="0">Off</button><button data-v="1">On</button></div><p class="hint">Off keeps it relaxed. On shows a clock and keeps your best time for each level.</p></div>
     <div class="field col"><span>Colours: <b id="schemeName" style="font-weight:600"></b></span><div class="swatches" id="schemes"></div></div>
   </div>
   <button class="big" id="go">Play</button>
   <button class="ghost big" id="install" style="margin-top:8px" hidden>Install as app</button>
-  <p class="muted" style="margin-top:10px">Solved levels, best times and a level in progress are remembered on this device.</p>
+  <p class="muted" style="margin-top:10px">Solved levels, a level in progress and best times are remembered on this device.</p>
 </section>
 
 <style>
 .play{display:grid;height:100dvh;padding-top:10px;grid-template-rows:auto auto minmax(0,1fr) auto;gap:8px}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .count{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--card);border-radius:12px;padding:4px 12px;white-space:nowrap}
+.count[hidden]{display:none}
 .count small{font-size:13px;font-weight:600;color:var(--muted)}
 .bar .restart{min-height:40px;padding:0 12px;font-size:14px}
 .boardwrap{display:flex;justify-content:center}
@@ -102,7 +105,7 @@ td.num{font-variant-numeric:tabular-nums}
 <section class="screen play" id="s-play" hidden>
   <div class="bar" id="bar">
     <div class="count" id="lvName"></div>
-    <div class="count"><span id="time">0:00</span></div>
+    <div class="count" id="timeBox"><span id="time">0:00</span></div>
     <button class="ghost restart" id="reset">Start again</button>
   </div>
   <div class="boardwrap"><svg id="board" role="img" aria-label="Board with 55 holes"></svg></div>
@@ -261,7 +264,7 @@ function decode(lv){
 }
 
 /* ---- saves ---- */
-let S={tier:0,page:0};
+let S={tier:0,page:0,clock:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem('snug-settings')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('snug-settings',JSON.stringify(S))}catch(e){}};
 let DONE={};try{DONE=JSON.parse(localStorage.getItem('snug-done')||'{}')||{}}catch(e){}
@@ -333,12 +336,14 @@ function drawSetup(){
   $('levels').innerHTML=h;
   $('go').textContent=`Play ${lvName(nx)}`;$('go').dataset.l=nx;
   const g=loadGame();$('resumeBox').hidden=!g;
-  if(g){$('resume').textContent=`Carry on ${lvName(g.lv)}`;$('resumeInfo').textContent=`${fmt(g.elapsed)} so far.`}
+  if(g){$('resume').textContent=`Carry on ${lvName(g.lv)}`;const n=g.pos.filter((q,p)=>q&&!(g.fixed>>p&1)).length;$('resumeInfo').textContent=S.clock?`${fmt(g.elapsed)} so far.`:`${n} piece${n===1?'':'s'} placed so far.`}
+  for(const b of $('clockSeg').children)b.setAttribute('aria-pressed',String(+b.dataset.v===+S.clock));
   const d=decode(0);
   $('hero').innerHTML=`<svg viewBox="-.3 -.3 ${W+.6} ${H+.6}">${boardSVG(d.pos,0)}</svg>`;
 }
 function nextUnsolved(t){for(let i=tierStart(t);i<TIERS[t][1];i++)if(!DONE[i])return i;return tierStart(t)}
 $('tiers').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;S.tier=+b.dataset.t;S.page=Math.floor((nextUnsolved(S.tier)-tierStart(S.tier))/PAGE);save();drawSetup()};
+$('clockSeg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;S.clock=b.dataset.v==='1';save();drawSetup()};
 $('prevPage').onclick=()=>{S.page--;save();drawSetup()};
 $('nextPage').onclick=()=>{S.page++;save();drawSetup()};
 function pick(lv){
@@ -365,7 +370,7 @@ function enter(){
   $('lvName').textContent=lvName(G.lv);
   show('s-play');
   layout();draw();
-  $('time').textContent=fmt(G.elapsed);
+  $('time').textContent=fmt(G.elapsed);$('timeBox').hidden=!S.clock;
   if(G.moves&&!G.won)startClock();
 }
 const occ=(skip=-1)=>{const a=new Int8Array(NC).fill(-1);G.pos.forEach((q,p)=>{if(q&&p!==skip)for(const i of cellsOf(p,q))a[i]=p});return a};
@@ -592,11 +597,13 @@ function win(){
   G.won=true;stopClock();saveGame();
   $('board').classList.add('won');
   try{if(navigator.vibrate)navigator.vibrate([40,40,80])}catch(e){}
-  const t=G.elapsed,old=DONE[G.lv],nb=!old||t<old;
-  if(nb){DONE[G.lv]=Math.max(1,Math.round(t));saveDone()}
+  /* a stored time above 0 is a best time; -1 means solved with the clock off */
+  const t=G.elapsed,old=DONE[G.lv]>0?DONE[G.lv]:0,nb=S.clock&&(!old||t<old);
+  if(nb)DONE[G.lv]=Math.max(1,Math.round(t));else if(!DONE[G.lv])DONE[G.lv]=-1;
+  saveDone();
   const next=G.lv+1<NLV?G.lv+1:null;
   const medal=`<svg class="medal" viewBox="0 0 3.4 2.4" aria-hidden="true">${beads(6,1,.2,.2)}</svg>`;
-  $('endBox').innerHTML=`${medal}<h2 id="eTitle">Snug fit!</h2><p class="muted">${lvName(G.lv)} solved in ${fmt(t)}${G.hints?` with ${G.hints} hint${G.hints>1?'s':''}`:''}.</p>${nb&&old?'<span class="newbest">New best time!</span>':old?`<p class="muted">Best: ${fmt(old)}</p>`:''}
+  $('endBox').innerHTML=`${medal}<h2 id="eTitle">Snug fit!</h2><p class="muted">${lvName(G.lv)} solved${S.clock?` in ${fmt(t)}`:''}${G.hints?` with ${G.hints} hint${G.hints>1?'s':''}`:''}.</p>${!S.clock?'':nb&&old?'<span class="newbest">New best time!</span>':old?`<p class="muted">Best: ${fmt(old)}</p>`:''}
     <div class="row-btns">${next!==null?`<button id="again">Next level</button>`:''}<button class="ghost" id="look">See the board</button><button class="ghost" id="toMenu">Levels</button></div>`;
   setTimeout(()=>{if(G&&G.won&&!$('s-play').hidden){$('end').hidden=false;($('again')||$('look')).focus()}},reduce.matches?0:1000);
   $('endBox').onclick=e=>{
@@ -608,7 +615,7 @@ function win(){
 $('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
 $('reset').onclick=()=>{
   if(!G||G.won)return startLevel(G.lv);
-  ask('Start this level again?','All the loose pieces go back to the tray. The clock keeps going.','Start again',()=>{
+  ask('Start this level again?',S.clock?'All the loose pieces go back to the tray. The clock keeps going.':'All the loose pieces go back to the tray.','Start again',()=>{
     G.pos=G.pos.map((q,p)=>G.fixed>>p&1?q:null);G.sel=-1;draw();saveGame();
   });
 };
