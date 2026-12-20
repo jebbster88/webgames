@@ -106,7 +106,7 @@ td.num{font-variant-numeric:tabular-nums}
   <div class="bar" id="bar">
     <div class="count" id="lvName"></div>
     <div class="count" id="timeBox"><span id="time">0:00</span></div>
-    <button class="ghost restart" id="reset">Start again</button>
+    <button class="ghost restart" id="reset">Clear board</button>
   </div>
   <div class="boardwrap"><svg id="board" role="img" aria-label="Board with 55 holes"></svg></div>
   <div class="tray" id="tray" aria-label="Loose pieces. Tap a piece to turn it, or drag it onto the board."></div>
@@ -615,7 +615,8 @@ function win(){
 $('end').onclick=e=>{if(e.target.id==='end')$('end').hidden=true};
 $('reset').onclick=()=>{
   if(!G||G.won)return startLevel(G.lv);
-  ask('Start this level again?',S.clock?'All the loose pieces go back to the tray. The clock keeps going.':'All the loose pieces go back to the tray.','Start again',()=>{
+  if(!G.pos.some((q,p)=>q&&!(G.fixed>>p&1))){toast('The board is already clear.');return}
+  ask('Clear the board?',S.clock?'Your pieces go back to the tray. Fixed pieces stay. The clock keeps going.':'Your pieces go back to the tray. Fixed pieces stay.','Clear board',()=>{
     G.pos=G.pos.map((q,p)=>G.fixed>>p&1?q:null);G.sel=-1;draw();saveGame();
   });
 };
