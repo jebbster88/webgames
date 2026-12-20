@@ -453,10 +453,19 @@ $('board').addEventListener('pointerdown',e=>{
   const q=G.pos[p];
   drag={p,o:q.o,from:'board',gx:cx-q.c,gy:cy-q.r,x0:e.clientX,y0:e.clientY,moving:false,id:e.pointerId,was:q};
 });
+/* Where the piece would land. Look at every place within about one hole of where the
+   piece is now, and take the nearest one where it fits. If none fits, give the nearest place. */
+const SNAP=1.3;
 function dragTarget(e,d=drag){
   const r=$('board').getBoundingClientRect(),k=r.width/(W+.4);
   const fx=(e.clientX-r.left)/k-.2,fy=(e.clientY-lift(e)-r.top)/k-.2;
-  return {o:d.o,r:Math.floor(fy)-d.gy,c:Math.floor(fx)-d.gx};
+  const tx=fx-d.gx-.5,ty=fy-d.gy-.5,near={o:d.o,r:Math.round(ty),c:Math.round(tx)};
+  let best=null,bd=SNAP;
+  for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++){
+    const q={o:d.o,r:near.r+dr,c:near.c+dc},dist=Math.hypot(q.r-ty,q.c-tx);
+    if(dist<bd&&fits(d.p,q,d.p)){best=q;bd=dist}
+  }
+  return best||near;
 }
 function paintDrag(e){
   const {w,h}=ORI[drag.p][drag.o],el=$('drag');
