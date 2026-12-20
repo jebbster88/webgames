@@ -21,6 +21,7 @@ Live site: https://jebbster88.github.io/webgames/
 | Word Search (themed word lists) | `word-search/` | https://jebbster88.github.io/webgames/word-search/ |
 | Crossword (write with a stylus) | `crossword/` | https://jebbster88.github.io/webgames/crossword/ |
 | Five Dice (dice and scorecard) | `five-dice/` | https://jebbster88.github.io/webgames/five-dice/ |
+| Snug Fit (shape puzzle, 3,000 levels) | `snug-fit/` | https://jebbster88.github.io/webgames/snug-fit/ |
 
 ## Layout
 
@@ -69,6 +70,8 @@ All games share one origin, so they also share one cache store. `shared/sw-core.
 ## Tools
 
 `tools/phonics/` builds the sound-button word list for Chase the Face. See its README.
+
+`tools/snug-fit/` makes the Snug Fit levels. `gen.c` finds random full boards and rates levels made from them. `build.py` picks 600 levels for each difficulty and writes them into `snug-fit/index.html`. See the comments at the top of each file.
 
 ## Local testing
 
