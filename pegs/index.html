@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pegs</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: a wooden board on a rainy day.
+   PICTURE: round holes in a warm board, with glossy pegs. */
+{
+const {rnd,range,fill,pick,D4,O,G}=PZ;
+/* st.p: -1 no hole here, 0 empty hole, 1 to n a peg (each peg keeps its own number) */
+const jumps=(P,st,i)=>{const x=i%P.w,y=Math.floor(i/P.w),o=[];for(const [dx,dy] of D4){const X=x+2*dx,Y=y+2*dy;if(X<0||Y<0||X>=P.w||Y>=P.h)continue;const m=(y+dy)*P.w+x+dx,j=Y*P.w+X;if(st.p[m]>0&&st.p[j]===0)o.push([m,j])}return o};
+const count=st=>st.p.filter(v=>v>0).length;
+const jump=(P,st,i,j)=>{if(!(st.p[i]>0))return false;const m=jumps(P,st,i).find(q=>q[1]===j);if(!m)return false;st.p[j]=st.p[i];st.p[i]=0;st.p[m[0]]=0;return true};
+Puzzle({
+  id:'pegs',name:'Pegs',moves:true,glide:250,done:'One peg left!',
+  intro:'Jump a peg over the peg next to it, into an empty hole. The peg that was jumped over comes off the board. Jumps go across or up and down. Finish with only one peg. Drag a peg, or tap a peg and then tap the hole.',
+  levels:[{n:'Classic',s:'cross, 32 pegs',w:7,h:7},{n:'Small',s:'mixed, 5 × 5',w:5,h:5,r:1},{n:'Medium',s:'mixed, 7 × 7',w:7,h:7,r:1},{n:'Big',s:'mixed, 8 × 9',w:8,h:9,r:1}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    if(!L.r)return {P:{w,h},st:{p:range(N).map(i=>{const x=i%7,y=Math.floor(i/7);return (x<2||x>4)&&(y<2||y>4)?-1:i===24?0:i+1})}};
+    /* work backwards from one peg: each step puts a jumped peg back */
+    for(;;){
+      const p=fill(N,-1);p[rnd(N)]=1;let n=1;
+      for(;;){
+        const o=[];
+        p.forEach((v,i)=>{if(v!==1)return;const x=i%w,y=Math.floor(i/w);for(const [dx,dy] of D4){const X=x+2*dx,Y=y+2*dy;if(X<0||Y<0||X>=w||Y>=h)continue;const m=(y+dy)*w+x+dx,j=Y*w+X;if(p[m]!==1&&p[j]!==1)o.push([i,m,j,(p[m]<0)+(p[j]<0)])}});
+        if(!o.length||n>=N*.62)break;
+        /* mostly prefer moves that do not add new holes, so the board stays full */
+        const best=Math.min(...o.map(q=>q[3])),[i,m,j]=pick(rnd(4)?o.filter(q=>q[3]===best):o);p[i]=0;p[m]=p[j]=1;n++;
+      }
+      if(n>=N*.45)return {P:{w,h},st:{p:p.map((v,i)=>v===1?i+1:v)}};
+    }
+  },
+  view:P=>[-14,-14,P.w*100+28,P.h*100+28],
+  draw(P,st,ui){
+    let h='';const at=i=>[i%P.w*100+50,Math.floor(i/P.w)*100+50];
+    st.p.forEach((v,i)=>{if(v>=0){const [x,y]=at(i);h+=`<rect x="${x-60}" y="${y-60}" width="120" height="120" rx="34" fill="#7a4a2a"/>`}});
+    const to=ui.sel>=0?jumps(P,st,ui.sel).map(q=>q[1]):[];
+    st.p.forEach((v,i)=>{if(v>=0){const [x,y]=at(i);h+=`<circle cx="${x}" cy="${y}" r="24" fill="#4a2a15"${to.includes(i)?' style="stroke:var(--p1);stroke-width:8"':''}/>`}});
+    const peg=(i,x,y)=>G(st.p[i],x,y,`<circle r="37" style="fill:${ui.sel===i?'var(--p1)':'var(--acc)'};stroke:rgba(0,0,0,.45);stroke-width:5"/><circle cx="-11" cy="-12" r="9" fill="#fff" opacity=".6"/>`);
+    st.p.forEach((v,i)=>{if(v>0&&!(ui.sel===i&&ui.drag))h+=peg(i,...at(i))});
+    if(ui.drag&&ui.sel>=0)h+=peg(ui.sel,ui.drag[0],ui.drag[1]);
+    return h;
+  },
+  info:(P,st)=>`${count(st)} pegs left`,
+  down(P,st,x,y,alt,ui){
+    const i=PZ.at(P,x,y);if(i<0)return false;
+    if(st.p[i]>0){ui.was=ui.sel;ui.sel=i;ui.from=[x,y];ui.drag=null;return true}
+    ui.tap=i;ui.from=null;return true;
+  },
+  move(P,st,x,y,ui){if(ui.from&&(ui.drag||Math.hypot(x-ui.from[0],y-ui.from[1])>25))ui.drag=[x,y]},
+  up(P,st,x,y,ui){
+    const j=PZ.at(P,x,y);
+    if(ui.drag){ui.drag=null;jump(P,st,ui.sel,j);ui.sel=-1}
+    else if(ui.from){if(ui.was===ui.sel)ui.sel=-1}
+    else{if(ui.sel>=0)jump(P,st,ui.sel,ui.tap);ui.sel=-1}
+  },
+  won:(P,st)=>count(st)===1,
+  lost:(P,st)=>st.p.some((v,i)=>v>0&&jumps(P,st,i).length)?null:`No peg can jump. ${count(st)} pegs are left.`,
+  hero:()=>({P:{w:3,h:3},st:{p:[1,2,0,3,0,4,5,6,7]}})
+});
+}
+</script>
+</body>
+</html>

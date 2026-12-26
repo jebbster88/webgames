@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracks</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: all aboard, a toy railway.
+   PICTURE: green land, curved rails with wooden sleepers. */
+{
+const {rnd,shuffle,range,fill,pick,D4,X,bg}=PZ;
+/* st.e holds the links between squares. The track also leaves the board at A (left side) and B (bottom). */
+const out=(P,i)=>[i===P.a*P.w?3:-1,i===(P.h-1)*P.w+P.b?2:-1].filter(k=>k>=0);
+const arms=(P,E,i,on)=>D4.map(([dx,dy],k)=>{const x=i%P.w+dx,y=Math.floor(i/P.w)+dy;return x>=0&&y>=0&&x<P.w&&y<P.h?on(E.id(i,y*P.w+x)):out(P,i).includes(k)});
+/* the two directions of each fixed piece, as bits */
+const bits=a=>a.reduce((s,v,k)=>s|(v?1<<k:0),0);
+const build=(P,sol)=>S=>{
+  const {w,h}=P,N=w*h,E=PZ.edges(w,h),e=S.vs(E.n),u=S.vs(N);
+  for(let i=0;i<N;i++){const l=[...E.of(i).map(k=>e[k]),...out(P,i).map(()=>S.T)];S.exactly([...l,u[i]^1,u[i]^1],2);for(const x of l){S.clause([x^1,u[i]]);S.clause([x^1,...l.filter(y=>y!==x)])}}
+  PZ.lines(w,h).forEach((l,k)=>S.exactly(l.map(i=>u[i]),P.n[k]));
+  return {main:e,g:P.at.map(i=>{const q=S.v();for(const k of E.of(i))S.clause([sol[k]?e[k]:e[k]^1],q);return q})};
+};
+const rails=(P,E,on)=>{const {id,g}=PZ.groups(P.w,P.h,(a,b)=>on(E.id(a,b)));return {id,g}};
+/* drawing one square of track. a and b are directions: 0 up, 1 right, 2 down, 3 left. */
+function piece(a,b,c){
+  const E=[[50,0],[100,50],[50,100],[0,50]];let s='';
+  if((b-a)===2){const r=a?-90:0;s='<path d="M22 14H78M22 38H78M22 62H78M22 86H78" stroke="#8a5a34" stroke-width="10"/>'+`<path d="M36 0V100M64 0V100" stroke="${c}" stroke-width="7"/>`;return `<g transform="rotate(${r} 50 50)">${s}</g>`}
+  /* a curve: drawn for up and right, then turned */
+  const r=a===0&&b===1?0:a===1&&b===2?90:a===2&&b===3?180:270;
+  for(const t of [12,45,78]){const q=t*Math.PI/180,x=100-Math.cos(q),y=Math.sin(q);s+=`<path d="M${(100-22*Math.cos(q)).toFixed(1)} ${(22*Math.sin(q)).toFixed(1)}L${(100-78*Math.cos(q)).toFixed(1)} ${(78*Math.sin(q)).toFixed(1)}" stroke="#8a5a34" stroke-width="10"/>`}
+  return `<g transform="rotate(${r} 50 50)">${s}<path d="M36 0A64 64 0 0 0 100 64M64 0A36 36 0 0 0 100 36" stroke="${c}" stroke-width="7"/></g>`;
+}
+const pen=PZ.drawLinks((P,st,x,y,alt)=>{const i=PZ.at(P,x,y);if(i<0||P.g[i])return true;if(Math.hypot(x%100-50,y%100-50)<27){st.x[i]=(st.x[i]+1)%3;return true}return false});
+Puzzle({
+  id:'tracks',name:'Tracks',
+  down:pen.down,
+  move(P,st,x,y,ui){const was=st.e.slice();pen.move(P,st,x,y,ui);const E=PZ.edges(P.w,P.h);keep(P,E,st,was)},
+  up(P,st,x,y,ui){const was=st.e.slice();pen.up(P,st,x,y,ui);keep(P,PZ.edges(P.w,P.h),st,was)},
+  intro:'Lay a single railway track from A to B. The numbers say how many squares have track in each row and column. The track never crosses itself and has no loops. Some pieces are already there. Drag through the squares to lay track or lift it. Tap the middle of a square for a cross ("no track"), and again for a dot ("some track").',
+  levels:[{n:'Easy',s:'6 × 6',w:6,h:6,b:.35,k:.45},{n:'Medium',s:'8 × 8',w:8,h:8,b:.12,k:.42},{n:'Hard',s:'8 × 10',w:8,h:10,b:0,k:.42},{n:'Huge',s:'10 × 13',w:10,h:13,b:.05,k:.38}],
+  make(L){
+    const {w,h}=L,N=w*h,E=PZ.edges(w,h);
+    for(;;){
+      /* a random walk from the left side that ends at the bottom, long enough to wander */
+      const a=rnd(h-1),used=new Set([a*w]),way=[a*w];
+      while(way.length<N){
+        const i=way[way.length-1];if(way.length>N*L.k&&Math.floor(i/w)===h-1)break;
+        const o=PZ.nb(i,w,h).filter(j=>!used.has(j)&&(()=>{const f=PZ.nb(j,w,h).filter(q=>!used.has(q)).length;return f||Math.floor(j/w)===h-1})());if(!o.length)break;
+        const free=j=>PZ.nb(j,w,h).filter(q=>!used.has(q)).length+Math.random()*2.2,j=o.map(j=>[free(j),j]).sort((p,q)=>p[0]-q[0])[0][1];used.add(j);way.push(j);
+      }
+      const last=way[way.length-1];if(Math.floor(last/w)!==h-1||way.length<N*L.k)continue;
+      const e=fill(E.n);for(let k=1;k<way.length;k++)e[E.id(way[k-1],way[k])]=1;
+      const P={w,h,a,b:last%w,n:PZ.lines(w,h).map(l=>l.filter(i=>used.has(i)).length),at:range(N).filter(i=>used.has(i))},lit=k=>(k+2)*2;
+      const r=Logic.make({build:build(P,e),sol:e.map(v=>!!v),back:L.b,fixed:k=>P.at[k]===a*w||P.at[k]===last,lazy:is=>{
+        const {id,g}=rails(P,E,k=>is(lit(k)));
+        return g.filter((c,q)=>c.length>1&&id[a*w]!==q).map(c=>{const q=id[c[0]];return range(E.n).filter(k=>is(lit(k))&&id[E.ends(k)[0]]===q).map(k=>lit(k)^1)});
+      }});
+      if(!r.keep)continue;
+      P.g=fill(N);P.at.forEach((i,k)=>{if(r.keep[k])P.g[i]=bits(arms(P,E,i,q=>e[q]===1))});delete P.at;
+      const st={e:fill(E.n),x:fill(N)};keep(P,E,st);return {P,st,sol:{e,x:fill(N)}};
+    }
+  },
+  view:P=>[-60,-90,P.w*100+150,P.h*100+150],
+  draw(P,st){
+    const E=PZ.edges(P.w,P.h),on=k=>st.e[k]===1;let h=bg(P.w,P.h);const deg=[];
+    for(let i=0;i<P.w*P.h;i++){
+      const x=i%P.w*100,y=Math.floor(i/P.w)*100,a=arms(P,E,i,on),k=range(4).filter(q=>a[q]);deg[i]=k.length;
+      h+=`<rect x="${x+1}" y="${y+1}" width="98" height="98" rx="8" fill="${P.g[i]?'#2a5535':'#3a6f47'}"/><g transform="translate(${x} ${y})" fill="none">`;
+      if(k.length===2)h+=piece(k[0],k[1],P.g[i]?'#fff':'#cfd6e0');
+      else for(const q of k)h+=`<g transform="rotate(${q*90} 50 50)"><path d="M22 14H78M22 38H78" stroke="#8a5a34" stroke-width="10"/><path d="M36 0V50M64 0V50" stroke="${k.length>2?'#ff6b6b':'#cfd6e0'}" stroke-width="7"/></g>`;
+      h+='</g>';
+      if(st.x[i]===1&&!k.length)h+=PZ.cross(x+50,y+50,15,'').replace('stroke-width:6','stroke-width:8;stroke:#16301e');if(st.x[i]===2&&k.length<2)h+=`<circle cx="${x+50}" cy="${y+50}" r="13" fill="#ffd166"/>`;
+    }
+    st.e.forEach((v,k)=>{if(v===2){const [a,b]=E.ends(k);h+=PZ.cross((a%P.w+b%P.w)*50+50,(Math.floor(a/P.w)+Math.floor(b/P.w))*50+50,9,'').replace('stroke-width:6','stroke-width:6;stroke:#16301e')}});
+    PZ.lines(P.w,P.h).forEach((l,k)=>{const n=l.filter(i=>deg[i]).length,v=P.n[k],cls=n>v?'bd':l.filter(i=>deg[i]===2).length===v&&n===v?'mu':'';h+=k<P.h?X(P.w*100+48,k*100+50,v,50,cls):X((k-P.h)*100+50,-46,v,50,cls)});
+    return h+X(-34,P.a*100+50,'A',46,'ac')+X(P.b*100+50,P.h*100+34,'B',46,'ac');
+  },
+  info(P,st){const E=PZ.edges(P.w,P.h);return `${range(P.w*P.h).filter(i=>arms(P,E,i,k=>st.e[k]===1).filter(v=>v).length===2).length} of ${P.n.slice(0,P.h).reduce((a,b)=>a+b,0)} pieces of track laid`},
+  won(P,st){
+    const E=PZ.edges(P.w,P.h),on=k=>st.e[k]===1,d=range(P.w*P.h).map(i=>arms(P,E,i,on).filter(v=>v).length),{g}=rails(P,E,on);
+    return d.every(v=>v===0||v===2)&&g.filter(c=>d[c[0]]).length===1&&PZ.lines(P.w,P.h).every((l,k)=>l.filter(i=>d[i]).length===P.n[k]);
+  },
+  hero(){const P={w:3,h:3,a:0,b:2,n:[3,1,3,2,2,3]},E=PZ.edges(3,3),e=fill(E.n),p=[0,1,2,5,8];P.n=[3,1,1,1,1,3];for(let k=1;k<p.length;k++)e[E.id(p[k-1],p[k])]=1;P.g=fill(9);P.g[0]=bits(arms(P,E,0,k=>e[k]===1));P.g[8]=bits(arms(P,E,8,k=>e[k]===1));return {P,st:{e,x:[0,0,0,0,1,0,0,0,0]}}}
+});
+/* fixed pieces cannot be changed: put their links back after each move */
+function keep(P,E,st){P.g.forEach((b,i)=>{if(!b)return;D4.forEach(([dx,dy],k)=>{const x=i%P.w+dx,y=Math.floor(i/P.w)+dy;if(x>=0&&y>=0&&x<P.w&&y<P.h)st.e[E.id(i,y*P.w+x)]=b>>k&1})})}
+}
+</script>
+</body>
+</html>

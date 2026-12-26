@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Untangle</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: relaxing, like undoing a knot.
+   PICTURE: glowing dots with lines between them; lines that cross are red. */
+{
+const {rnd,range,shuffle}=PZ;
+const side=(a,b,c)=>Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+const on=(a,b,c)=>side(a,b,c)===0&&Math.min(a[0],b[0])<=c[0]&&c[0]<=Math.max(a[0],b[0])&&Math.min(a[1],b[1])<=c[1]&&c[1]<=Math.max(a[1],b[1]);
+/* do two lines cross? Lines that share a dot only cross if they lie on top of each other. */
+function hit(p,e,f){
+  const [a,b]=e.map(i=>p[i]),[c,d]=f.map(i=>p[i]),s=e.find(i=>f.includes(i));
+  if(s!=null){const u=p[e[0]===s?e[1]:e[0]],v=p[f[0]===s?f[1]:f[0]];return on(p[s],u,v)||on(p[s],v,u)}
+  return side(a,b,c)!==side(a,b,d)&&side(c,d,a)!==side(c,d,b)||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b);
+}
+const crossed=(P,st)=>{const s=new Set();P.e.forEach((e,i)=>P.e.forEach((f,j)=>{if(j>i&&hit(st.p,e,f)){s.add(i);s.add(j)}}));return s};
+Puzzle({
+  id:'untangle',name:'Untangle',done:'Untangled!',
+  intro:'Drag the dots around until no two lines cross. Red lines cross another line. The lines stretch as far as you like.',
+  levels:[{n:'Easy',s:'8 dots',k:8},{n:'Medium',s:'12 dots',k:12},{n:'Hard',s:'18 dots',k:18},{n:'Huge',s:'28 dots',k:28}],
+  make({k}){
+    /* lay the dots out with no crossings first, join them, then put them round a circle in a random order */
+    const p=[];while(p.length<k){const q=[rnd(1000),rnd(1000)];if(p.every(a=>Math.hypot(a[0]-q[0],a[1]-q[1])>520/Math.sqrt(k)))p.push(q)}
+    const all=[];for(let a=0;a<k;a++)for(let b=a+1;b<k;b++)all.push([a,b,Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1])]);
+    const e=[],deg=Array(k).fill(0),D=PZ.dsu(k);
+    const clear=q=>e.every(f=>!hit(p,q,f))&&range(k).every(c=>q.includes(c)||!on(p[q[0]],p[q[1]],p[c]));
+    const near=all.sort((a,b)=>a[2]-b[2]);
+    for(const [a,b] of near)if(D.f(a)!==D.f(b)&&clear([a,b])){e.push([a,b]);deg[a]++;deg[b]++;D.join(a,b)}
+    for(const [a,b] of shuffle(near.slice(0,k*4)))if(deg[a]<4&&deg[b]<4&&!e.some(q=>q[0]===a&&q[1]===b)&&clear([a,b])){e.push([a,b]);deg[a]++;deg[b]++}
+    const P={k,e};let st;do{const o=shuffle(range(k));st={p:range(k).map(i=>{const a=o[i]/k*2*Math.PI;return [Math.round(500+460*Math.cos(a)),Math.round(500+460*Math.sin(a))]})}}while(crossed(P,st).size<4);
+    return {P,st,sol:{p}};
+  },
+  view:()=>[-50,-50,1100,1100],
+  draw(P,st,ui){
+    const x=crossed(P,st),z=P.big?2.2:1;let h='<rect x="-45" y="-45" width="1090" height="1090" rx="44" style="fill:var(--board)"/>';
+    P.e.forEach(([a,b],i)=>{h+=PZ.L(...st.p[a],...st.p[b],x.has(i)?'bd':'ac',`stroke-width:${7*z};opacity:.85`)});
+    st.p.forEach((q,i)=>{h+=`<circle cx="${q[0]}" cy="${q[1]}" r="${(ui.drag===i?34:25)*z}" style="fill:${ui.drag===i?'var(--p1)':'var(--stock)'};stroke:var(--dark);stroke-width:6"/>`});
+    return h;
+  },
+  info(P,st){const n=crossed(P,st).size;return n?`${n} lines cross another line`:'No lines cross'},
+  down(P,st,x,y,alt,ui){let b=95,k=-1;st.p.forEach((q,i)=>{const d=Math.hypot(q[0]-x,q[1]-y);if(d<b){b=d;k=i}});if(k<0)return false;ui.drag=k;return true},
+  move(P,st,x,y,ui){if(ui.drag!=null)st.p[ui.drag]=[x,y].map(v=>Math.round(Math.max(-10,Math.min(1010,v))))},
+  up(P,st,x,y,ui){ui.drag=null},
+  won:(P,st)=>!crossed(P,st).size,
+  hero:()=>({P:{k:6,big:true,e:[[0,1],[1,2],[2,3],[3,0],[4,0],[4,1],[4,5],[5,2],[5,3]]},st:{p:[[60,110],[910,60],[930,900],[90,930],[480,300],[540,700]]}})
+});
+}
+</script>
+</body>
+</html>

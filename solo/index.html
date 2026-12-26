@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solo</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: the quiet daily puzzle.
+   PICTURE: a clean number grid with thick block lines. */
+{
+const {rnd,range,fill,L,bg}=PZ;
+/* the groups that must hold every number once */
+const groups=P=>{const n=P.w,b=range(n).map(()=>[]);P.id.forEach((k,i)=>b[k].push(i));return [...PZ.lines(n,n),...b,...(P.x?[range(n).map(k=>k*n+k),range(n).map(k=>k*n+n-1-k)]:[])]};
+const build=(P,v)=>S=>{
+  const n=P.w,x=range(n*n).map(()=>S.vs(n));for(const c of x)S.exactly(c,1);
+  for(const g of groups(P))for(let k=0;k<n;k++)S.exactly(g.map(i=>x[i][k]),1);
+  return {main:x.flat(),x,g:v?v.map((k,i)=>{const q=S.v();S.clause([x[i][k-1]],q);return q}):[]};
+};
+const pad=PZ.digits({max:P=>P.w,given:(P,i)=>P.g[i]>0});
+Puzzle({
+  id:'solo',name:'Solo',...pad,
+  intro:'Fill the grid so that every row, every column and every thick block has each number once. Tap a square, then tap a number. Use Notes for small reminders. In <b>Diagonal</b>, both long diagonals must also have each number once. In <b>Jigsaw</b>, the blocks have odd shapes.',
+  levels:[{n:'Tiny',s:'4 × 4',bw:2,bh:2,depth:0,b:.2},{n:'Small',s:'6 × 6',bw:3,bh:2,depth:0,b:.15},{n:'Easy',s:'9 × 9',bw:3,bh:3,depth:0,b:.22},{n:'Medium',s:'9 × 9',bw:3,bh:3,depth:0,b:0},{n:'Hard',s:'9 × 9',bw:3,bh:3,depth:1,b:0,ms:2500},{n:'Fiendish',s:'9 × 9',bw:3,bh:3,b:0},{n:'Diagonal',s:'9 × 9',bw:3,bh:3,x:1,depth:0,b:.1},{n:'Jigsaw',s:'9 × 9',bw:3,bh:3,j:1,depth:0,b:.1}],
+  make(L){
+    const n=L.bw*L.bh;
+    for(;;){
+      const P={w:n,h:n,x:L.x||0,j:L.j||0,id:L.j?PZ.areas(n,n,n):range(n*n).map(i=>Math.floor(Math.floor(i/n)/L.bh)*L.bh+Math.floor(i%n/L.bw))};
+      const S=new Logic(),{x}=build(P)(S);S.randomise();if(!S.solve([],null,3000))continue;
+      const v=x.map(l=>l.findIndex(q=>S.has(q))+1);
+      const r=Logic.make({build:build(P,v),sol:v.flatMap(k=>range(n).map(q=>q===k-1)),depth:L.depth,back:L.b,ms:L.ms});
+      P.g=v.map((k,i)=>r.keep[i]?k:0);return {P,st:{v:P.g.slice(),m:fill(n*n)},sol:{v,m:fill(n*n)}};
+    }
+  },
+  view:P=>[-12,-12,P.w*100+24,P.h*100+24],
+  draw(P,st,ui){
+    const n=P.w,G=groups(P),bad=PZ.repeats(st.v,G),E=PZ.edges(n,n),c=ui.cur;let h=bg(n,n,10);
+    const near=new Set(c>=0?G.filter(g=>g.includes(c)).flat():[]);
+    for(let i=0;i<n*n;i++){
+      const x=i%n,y=Math.floor(i/n),same=c>=0&&st.v[c]&&st.v[i]===st.v[c]&&i!==c;
+      h+=PZ.T(x,y,c===i?'sel':bad.has(i)?'bd':same?'ac':near.has(i)?'near':P.g[i]?'dk':'',!near.has(i)&&!same&&c!==i&&!bad.has(i)&&P.x&&(x===y||x===n-1-y)?'fill:color-mix(in srgb,var(--board2) 75%,var(--p4) 25%)':'');
+      const f=pad.face(P,st,i,P.g[i]?'':'ac');h+=same?f.replace(/class="x (ac)?"/,'class="x" style="fill:var(--onacc)"'):c===i?f.replace('class="x ac"','class="x"'):f;
+    }
+    for(let e=0;e<E.n;e++){const [a,b]=E.ends(e);if(P.id[a]!==P.id[b])h+=L(...E.seg(e),'','stroke-width:8')}
+    return h+`<rect x="0" y="0" width="${n*100}" height="${n*100}" rx="8" class="ln"/>`;
+  },
+  info:(P,st)=>`${st.v.filter(v=>!v).length} squares left`,
+  won:(P,st)=>PZ.full(st,groups(P)),
+  hero:()=>({P:{w:4,h:4,x:0,id:[0,0,1,1,0,0,1,1,2,2,3,3,2,2,3,3],g:[1,0,0,4,0,4,1,0,0,1,4,0,4,0,0,1]},st:{v:[1,2,3,4,3,4,1,2,2,1,4,3,4,3,2,1],m:fill(16)}})
+});
+}
+</script>
+</body>
+</html>

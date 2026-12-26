@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same Game</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: poppy and quick.
+   PICTURE: bright round-cornered blocks that fall down and slide together. */
+{
+const {rnd,range,fill,pick,shuffle,nb,G,bg}=PZ;
+/* st.c holds blocks as id*10+colour, or -1 for empty. The id lets each block slide to its new place. */
+const col=v=>v<0?-1:v%10;
+const group=(P,st,i)=>{if(i<0||st.c[i]<0)return [];const g=[i],s=new Set(g);for(const a of g)for(const b of nb(a,P.w,P.h))if(!s.has(b)&&col(st.c[b])===col(st.c[a])){s.add(b);g.push(b)}return g};
+const pts=n=>n*(n-1);
+function take(P,st,g){
+  st.s+=pts(g.length);for(const i of g)st.c[i]=-1;
+  const cols=range(P.w).map(x=>range(P.h).map(y=>st.c[y*P.w+x]).filter(v=>v>=0)).filter(c=>c.length);
+  st.c.fill(-1);cols.forEach((c,x)=>c.forEach((v,k)=>st.c[(P.h-c.length+k)*P.w+x]=v));
+}
+/* Build the board backwards from empty, two blocks at a time, so there is always a way to clear it. */
+function fillBoard(w,h,k){
+  const C=range(w).map(()=>[]),at=(x,y)=>x>=0&&x<w&&y>=0&&y<C[x].length?C[x][y]:-1; /* y counts up from the floor */
+  const free=(cs,own)=>{const bad=new Set();for(const [x,y] of cs)for(const [a,b] of [[0,1],[0,-1],[1,0],[-1,0]])if(!own(x+a,y+b))bad.add(at(x+a,y+b));return range(k).filter(v=>!bad.has(v))};
+  const add=(a,b)=>{ /* a and b: [column, height] */
+    const cs=[a,b];if(a[0]===b[0]){C[a[0]].splice(a[1],0,-2,-2);}else{C[a[0]].splice(a[1],0,-2);C[b[0]].splice(b[1],0,-2)}
+    const f=free(cs,(x,y)=>cs.some(c=>c[0]===x&&c[1]===y));
+    if(!f.length||C[a[0]].length>h||C[b[0]].length>h){for(const c of a[0]===b[0]?[[a[0],a[1]],[a[0],a[1]]]:cs)C[c[0]].splice(c[1],1);return false}
+    const v=pick(f);for(const c of cs)C[c[0]][c[1]]=v;return true;
+  };
+  for(let x=0;x<w;){if(x<w-1&&rnd(2)||x===w-1&&h%2===0){if(x<w-1){if(!add([x,0],[x+1,0]))return null;x+=2}else{if(!add([x,0],[x,1]))return null;x++}}else{if(!add([x,0],[x,1]))return null;x++}}
+  for(let t=0;t<6000;t++){
+    const open=range(w).filter(x=>C[x].length<h);if(!open.length)return C;
+    const low=Math.min(...open.map(x=>C[x].length)),x=pick(open.filter(q=>C[q].length<=low+2)),y=rnd(C[x].length+1);
+    if(rnd(2)&&C[x].length<=h-2)add([x,y],[x,y+1]);
+    else{const z=x+(rnd(2)?1:-1);if(z>=0&&z<w&&C[z].length<h&&y<=C[z].length)add([x,y],[z,y])}
+  }
+  return null;
+}
+Puzzle({
+  id:'same-game',name:'Same Game',score:(P,st)=>st.s,done:'All clear!',glide:2000,
+  intro:'Tap a group of two or more blocks of the same colour. Tap it again to take it away. The blocks above fall down, and empty columns close up. Clear the whole board. Bigger groups score many more points. There is always a way to clear the board.',
+  levels:[{n:'Small',s:'6 × 8, 3 colours',w:6,h:8,k:3},{n:'Medium',s:'8 × 10, 3 colours',w:8,h:10,k:3},{n:'Big',s:'10 × 14, 3 colours',w:10,h:14,k:3},{n:'Hard',s:'10 × 14, 4 colours',w:10,h:14,k:4}],
+  make({w,h,k}){let C;while(!(C=fillBoard(w,h,k)));let n=0;return {P:{w,h},st:{c:range(w*h).map(i=>(++n)*10+C[i%w][h-1-Math.floor(i/w)]),s:0}}},
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st,ui){
+    const s=new Set(ui.sel||[]);
+    return bg(P.w,P.h)+st.c.map((v,i)=>v<0?'':G(v,i%P.w*100,Math.floor(i/P.w)*100,`<rect x="3" y="3" width="94" height="94" rx="22" style="fill:var(--p${[0,2,1,3][col(v)]});opacity:${s.size&&!s.has(i)?.45:1}${s.has(i)?';stroke:#fff;stroke-width:7':''}"/>`+`<g fill="none" stroke="#10131c" stroke-width="7" opacity=".38">${['<circle cx="50" cy="50" r="18"/>','<path d="M34 34H66V66H34Z"/>','<path d="M50 32L70 66H30Z"/>','<path d="M34 34L66 66M66 34L34 66"/>'][col(v)]}</g>`)).join('');
+  },
+  info:(P,st,ui)=>ui.sel&&ui.sel.length?`${ui.sel.length} blocks, ${pts(ui.sel.length)} points. Tap again to take them.`:`${st.s} points. ${st.c.filter(v=>v>=0).length} blocks left.`,
+  tap(P,st,x,y,alt,ui){
+    const i=PZ.at(P,x,y),g=group(P,st,i);
+    if(ui.sel&&ui.sel.includes(i)){take(P,st,ui.sel);ui.sel=null}else ui.sel=g.length>1?g:null;
+  },
+  won:(P,st)=>st.c.every(v=>v<0),
+  lost:(P,st)=>st.c.some((v,i)=>v>=0&&group(P,st,i).length>1)?null:`No groups are left. ${st.c.filter(v=>v>=0).length} blocks and ${st.s} points.`,
+  hero:()=>({P:{w:4,h:4},st:{s:0,c:[-1,-1,-1,-1,20,-1,31,-1,40,51,61,-1,70,80,92,102]}})
+});
+}
+</script>
+</body>
+</html>

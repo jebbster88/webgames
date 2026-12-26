@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fifteen</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: the pocket puzzle everyone knows.
+   PICTURE: cream plastic tiles in a dark tray with one gap. */
+{
+const {shuffle,range,T,X,bg,G}=PZ;
+const push=(P,st,i)=>{ /* slide everything between tile i and the gap */
+  const g=st.t.indexOf(0),w=P.w,gx=g%w,gy=Math.floor(g/w),x=i%w,y=Math.floor(i/w);if(i<0||i===g||x!==gx&&y!==gy)return;
+  const d=y===gy?Math.sign(x-gx):Math.sign(y-gy)*w;for(let q=g;q!==i;q+=d)st.t[q]=st.t[q+d];st.t[i]=0;
+};
+Puzzle({
+  id:'fifteen',name:'Fifteen',moves:true,glide:450,done:'In order!',
+  intro:'Slide the tiles until the numbers are in order, with the gap at the bottom right. Tap a tile in line with the gap to slide it. You can slide a whole row or column at once.',
+  levels:[{n:'Small',s:'3 × 3',w:3,h:3},{n:'Classic',s:'4 × 4',w:4,h:4},{n:'Big',s:'5 × 5',w:5,h:5},{n:'Huge',s:'6 × 6',w:6,h:6}],
+  make(L){
+    const n=L.w*L.h;let t;
+    /* half of all orders cannot be solved. Swap two tiles if this is one of them. */
+    do{t=shuffle(range(n));let inv=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(t[i]&&t[j]&&t[i]>t[j])inv++;
+      const g=t.indexOf(0),up=L.h-1-Math.floor(g/L.w);
+      if((L.w%2?inv:inv+up)%2){const a=t.findIndex(v=>v),b=t.findIndex((v,i)=>v&&i>a);[t[a],t[b]]=[t[b],t[a]]}
+    }while(t.every((v,i)=>v===(i+1)%n));
+    return {P:{w:L.w,h:L.h},st:{t}};
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){return bg(P.w,P.h)+range(P.w*P.h).slice(1).map(v=>{const i=st.t.indexOf(v);return i<0?'':G(v,i%P.w*100,Math.floor(i/P.w)*100,T(0,0,i===v-1?'ac':'lt')+X(50,50,v,46,i===v-1?'':'k').replace('class="x "','class="x" style="fill:var(--onacc)"'))}).join('')},
+  info:(P,st)=>`${st.t.filter((v,i)=>v&&v===i+1).length} of ${P.w*P.h-1} tiles in place`,
+  tap(P,st,x,y){push(P,st,PZ.at(P,x,y))},
+  arrow(P,st,dx,dy){const g=st.t.indexOf(0),x=g%P.w-dx,y=Math.floor(g/P.w)-dy;if(x>=0&&y>=0&&x<P.w&&y<P.h)push(P,st,y*P.w+x)},
+  won:(P,st)=>st.t.every((v,i)=>v===(i+1)%st.t.length),
+  hero:()=>({P:{w:3,h:3},st:{t:[1,2,3,4,8,5,7,0,6]}})
+});
+}
+</script>
+</body>
+</html>

@@ -23,12 +23,59 @@ Live site: https://jebbster88.github.io/webgames/
 | Five Dice (dice and scorecard) | `five-dice/` | https://jebbster88.github.io/webgames/five-dice/ |
 | Snug Fit (shape puzzle, 3,000 levels) | `snug-fit/` | https://jebbster88.github.io/webgames/snug-fit/ |
 
+### Puzzles
+
+The ideas for these 37 puzzles come from [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). The code here is new, so the levels and controls are not the same as in his collection. Three of his puzzles were already on this site in another form: Guess (Codebreaker), Mines (Minefield) and Net (Pipe Twist).
+
+| Puzzle | Folder | Address |
+|---|---|---|
+| Black Box (find hidden balls with lasers) | `black-box/` | https://jebbster88.github.io/webgames/black-box/ |
+| Bridges (join the islands) | `bridges/` | https://jebbster88.github.io/webgames/bridges/ |
+| Cube (roll up the blue squares) | `cube/` | https://jebbster88.github.io/webgames/cube/ |
+| Dominosa (find the dominoes) | `dominosa/` | https://jebbster88.github.io/webgames/dominosa/ |
+| Fifteen (sliding tiles) | `fifteen/` | https://jebbster88.github.io/webgames/fifteen/ |
+| Filling (areas that match their numbers) | `filling/` | https://jebbster88.github.io/webgames/filling/ |
+| Flip (turn every light on) | `flip/` | https://jebbster88.github.io/webgames/flip/ |
+| Flood (make the board one colour) | `flood/` | https://jebbster88.github.io/webgames/flood/ |
+| Galaxies (symmetric areas) | `galaxies/` | https://jebbster88.github.io/webgames/galaxies/ |
+| Inertia (slide to the gems) | `inertia/` | https://jebbster88.github.io/webgames/inertia/ |
+| Keen (Latin square with sums) | `keen/` | https://jebbster88.github.io/webgames/keen/ |
+| Light Up (place the bulbs) | `light-up/` | https://jebbster88.github.io/webgames/light-up/ |
+| Loopy (one loop round the numbers) | `loopy/` | https://jebbster88.github.io/webgames/loopy/ |
+| Magnets (place + and − ends) | `magnets/` | https://jebbster88.github.io/webgames/magnets/ |
+| Map (four colours) | `map/` | https://jebbster88.github.io/webgames/map/ |
+| Mosaic (picture from number clues) | `mosaic/` | https://jebbster88.github.io/webgames/mosaic/ |
+| Netslide (slide the wires together) | `netslide/` | https://jebbster88.github.io/webgames/netslide/ |
+| Palisade (fence off equal areas) | `palisade/` | https://jebbster88.github.io/webgames/palisade/ |
+| Pattern (picture from run lengths) | `pattern/` | https://jebbster88.github.io/webgames/pattern/ |
+| Pearl (one loop through the pearls) | `pearl/` | https://jebbster88.github.io/webgames/pearl/ |
+| Pegs (peg solitaire) | `pegs/` | https://jebbster88.github.io/webgames/pegs/ |
+| Range (how far each number sees) | `range/` | https://jebbster88.github.io/webgames/range/ |
+| Rectangles (boxes that match their numbers) | `rectangles/` | https://jebbster88.github.io/webgames/rectangles/ |
+| Same Game (clear the coloured groups) | `same-game/` | https://jebbster88.github.io/webgames/same-game/ |
+| Signpost (follow the arrows) | `signpost/` | https://jebbster88.github.io/webgames/signpost/ |
+| Singles (shade the repeats) | `singles/` | https://jebbster88.github.io/webgames/singles/ |
+| Sixteen (slide rows and columns) | `sixteen/` | https://jebbster88.github.io/webgames/sixteen/ |
+| Slant (slanting lines with no loops) | `slant/` | https://jebbster88.github.io/webgames/slant/ |
+| Solo (sudoku) | `solo/` | https://jebbster88.github.io/webgames/solo/ |
+| Tents (a tent for each tree) | `tents/` | https://jebbster88.github.io/webgames/tents/ |
+| Towers (Latin square of towers) | `towers/` | https://jebbster88.github.io/webgames/towers/ |
+| Tracks (lay the railway) | `tracks/` | https://jebbster88.github.io/webgames/tracks/ |
+| Twiddle (turn blocks of tiles) | `twiddle/` | https://jebbster88.github.io/webgames/twiddle/ |
+| Undead (monsters and mirrors) | `undead/` | https://jebbster88.github.io/webgames/undead/ |
+| Unequal (Latin square with > signs) | `unequal/` | https://jebbster88.github.io/webgames/unequal/ |
+| Unruly (two colours, no three in a row) | `unruly/` | https://jebbster88.github.io/webgames/unruly/ |
+| Untangle (no crossing lines) | `untangle/` | https://jebbster88.github.io/webgames/untangle/ |
+
 ## Layout
 
 ```
 index.html              landing page that lists the games (not an app itself)
 shared/theme.js         colour schemes, colour picker, install button
 shared/theme.css        base look: fonts, buttons, setup cards, swatches, dialogs
+shared/puzzle.js        everything that the puzzles have in common (see "Puzzles" below)
+shared/puzzle.css       the look of the puzzle screens and pieces
+shared/logic.js         solver that checks that a new puzzle has exactly one answer
 shared/sw-core.js       offline caching, used by every game's service worker
 <game>/index.html       the game
 <game>/manifest.webmanifest
@@ -55,7 +102,18 @@ All games are on one origin (`jebbster88.github.io`). So they share `localStorag
 4. In `manifest.webmanifest`, change `name`, `short_name` and `description`. Keep `id`, `start_url` and `scope` as `./`.
 5. In `sw.js`, change `self.GAME` to the folder name. Start `self.VERSION` at 1.
 6. Make new icons: 192 and 512 pixels, plus a 512 maskable icon with the picture inside the middle 80%.
-7. Add the folder name to the `GAMES` list in the root `index.html`, and add a row to the table above.
+7. Add the folder name to the `GAMES` list (or `PUZZLES` for a puzzle) in the root `index.html`, and add a row to the table above.
+
+For a one-player puzzle, copy a puzzle folder instead. See "Puzzles" below.
+
+## Puzzles
+
+Each puzzle's `index.html` has only the rules, the drawing and the puzzle maker. It gives them to `Puzzle({...})` in `shared/puzzle.js`. That file makes the setup screen, and it handles levels, best results, saving, undo, the clock, dialogs and input. The comment at the top of the file lists what a puzzle must give.
+
+- The puzzle's `sw.js` lists the extra shared files in `self.EXTRA`, so that they are saved for offline use.
+- Puzzles with one answer use `shared/logic.js` when they make a level. The exception is Pattern, which has its own line solver. The other puzzles start from a finished board, or from a layout that can always be solved.
+- The icon is the picture on the setup screen. After you change `hero()`, run `python3 tools/puzzles/icons.py <folder>`.
+- After you change a puzzle, run `node tools/puzzles/check.js <folder>`. It makes puzzles at every level, and checks that the stored answer wins and that no level is slow to make.
 
 ## Change the shared look
 
@@ -72,6 +130,8 @@ All games share one origin, so they also share one cache store. `shared/sw-core.
 `tools/phonics/` builds the sound-button word list for Chase the Face. See its README.
 
 `tools/snug-fit/` makes the Snug Fit levels. `gen.c` finds random full boards and rates levels made from them. `build.py` picks 600 levels for each difficulty and writes them into `snug-fit/index.html`. See the comments at the top of each file.
+
+`tools/puzzles/` has the icon maker and the checker for the puzzles. See "Puzzles" above.
 
 ## Local testing
 

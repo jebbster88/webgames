@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galaxies</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: calm, a night sky.
+   PICTURE: a dark grid with bright dots; each finished galaxy takes a colour. */
+{
+const {rnd,shuffle,range,fill,pick,nb,T,L,O,bg}=PZ;
+/* A dot is at [x,y] in half squares: odd numbers are the middle of a square, even numbers are on a line. */
+const core=(w,h,[x,y])=>{const o=[];for(let b=Math.floor((y-1)/2);b<=Math.floor(y/2);b++)for(let a=Math.floor((x-1)/2);a<=Math.floor(x/2);a++)o.push(b*w+a);return o};
+const turn=(w,h,[x,y],i)=>{const a=x-1-i%w,b=y-1-Math.floor(i/w);return a>=0&&b>=0&&a<w&&b<h?b*w+a:-1};
+/* fill the empty squares with new galaxies */
+function grow(w,h,id,dots){
+  for(const s of shuffle(range(w*h))){
+    if(id[s]>=0)continue;
+    const x=s%w*2+1,y=Math.floor(s/w)*2+1,opt=shuffle([[x,y],[x,y],[x+1,y],[x,y+1],[x+1,y+1]]).find(d=>d[0]<2*w&&d[1]<2*h&&core(w,h,d).every(i=>id[i]<0)&&d[0]>0&&d[1]>0);
+    const d=opt||[x,y];let n=dots.findIndex(q=>!q);if(n<0){n=dots.length;dots.push(d)}else dots[n]=d;
+    const c=core(w,h,d);for(const i of c)id[i]=n;
+    const want=3+rnd(w+h);
+    for(let t=0;t<want*6&&c.length<want;t++){
+      const j=pick(nb(pick(c),w,h)),k=turn(w,h,d,j);if(id[j]>=0||k<0||id[k]>=0)continue;
+      id[j]=n;c.push(j);if(k!==j){id[k]=n;c.push(k)}
+    }
+  }
+}
+const build=(w,h,dots)=>S=>{
+  const x=range(w*h).map(()=>dots.map(()=>S.F));
+  dots.forEach((d,n)=>{for(let i=0;i<w*h;i++){const j=turn(w,h,d,i);if(j>=i){x[i][n]=x[j][n]=S.v()}}for(const i of core(w,h,d))S.clause([x[i][n]])});
+  for(const r of x)S.exactly(r.filter(l=>l!==S.F),1);
+  S.x=x;return {main:x.flat().filter(l=>l!==S.F)};
+};
+function areas(P,st){
+  const E=PZ.edges(P.w,P.h),{id,g}=PZ.groups(P.w,P.h,(a,b)=>!st.e[E.id(a,b)]);
+  const good=g.map(c=>{
+    const s=new Set(c),d=P.dots.map((q,n)=>[q,n]).filter(([q])=>core(P.w,P.h,q).some(i=>s.has(i)));
+    return d.length===1&&core(P.w,P.h,d[0][0]).every(i=>s.has(i))&&c.every(i=>s.has(turn(P.w,P.h,d[0][0],i)))?d[0][1]:-1;
+  });
+  return {id,g,good,E,stray:range(E.n).filter(e=>st.e[e]&&id[E.ends(e)[0]]===id[E.ends(e)[1]])};
+}
+Puzzle({
+  id:'galaxies',name:'Galaxies',
+  intro:'Draw lines to split the grid into galaxies. Each galaxy has exactly one dot. Each galaxy must look the same when you turn it half way round its dot. Tap the line between two squares to draw or rub out a wall. A galaxy takes a colour when it is right.',
+  levels:[{n:'Easy',s:'5 × 5',w:5,h:5},{n:'Medium',s:'7 × 7',w:7,h:7},{n:'Hard',s:'8 × 10',w:8,h:10},{n:'Huge',s:'10 × 12',w:10,h:12}],
+  make(L){
+    const {w,h}=L,E=PZ.edges(w,h);
+    for(;;){
+      const id=fill(w*h,-1),dots=[];grow(w,h,id,dots);
+      for(let t=0;t<60;t++){
+        /* tidy the numbers so there are no gaps */
+        const live=dots.map((d,n)=>d&&n).filter(n=>n!==null&&n!==false),D=live.map(n=>dots[n]),I=id.map(n=>live.indexOf(n));
+        let X;const b=build(w,h,D),B=S=>{const r=b(S);X=S.x;S.main=r.main;return r};
+        const T0=new Logic();b(T0);const sol=T0.x.flatMap((r,i)=>r.map((l,n)=>[l,I[i]===n])).filter(q=>q[0]!==T0.F).map(q=>q[1]);
+        const r=Logic.make({build:B,sol,lazy:is=>{
+          const v=range(w*h).map(i=>X[i].findIndex(l=>is(l))),{g}=PZ.groups(w,h,(a,c)=>v[a]===v[c]),out=[];
+          for(const c of g){const n=v[c[0]];if(c.includes(core(w,h,D[n])[0]))continue;out.push([...c.map(i=>X[i][n]^1),...new Set(c.flatMap(i=>nb(i,w,h)).filter(j=>v[j]!==n).map(j=>X[j][n]))])}
+          return out;
+        }});
+        const P={w,h,dots:D};
+        if(r.keep){if(D.length<w*h/9)break;const e=range(E.n).map(k=>{const [a,c]=E.ends(k);return I[a]===I[c]?0:1});return {P,st:{e:fill(E.n)},sol:{e}}}
+        if(!r.alt)break;
+        /* another answer exists: take out two galaxies where it differs, and fill the space again */
+        const av=[];{let k=0;T0.x.forEach((q,i)=>q.forEach((l,n)=>{if(l!==T0.F&&r.alt[k++]&&I[i]!==n)av.push(i)}))}
+        const i=pick(av),out=new Set([id[i],...shuffle(nb(i,w,h)).slice(0,1+rnd(2)).map(j=>id[j])]);
+        id.forEach((n,q)=>{if(out.has(n))id[q]=-1});for(const n of out)dots[n]=null;grow(w,h,id,dots);
+      }
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const {id,good,E,stray}=areas(P,st);let h=bg(P.w,P.h),S=new Set(stray);
+    id.forEach((g,i)=>{const n=good[g];h+=`<rect x="${i%P.w*100}" y="${Math.floor(i/P.w)*100}" width="101" height="101" style="fill:${n>=0?`color-mix(in srgb,var(--board2) 50%,var(--p${n*7%10}) 50%)`:'var(--board2)'}"/>`});
+    for(let e=0;e<E.n;e++)if(!st.e[e])h+=L(...E.seg(e),'mu','stroke-width:3');
+    for(let e=0;e<E.n;e++)if(st.e[e])h+=L(...E.seg(e),'',`stroke-width:11${S.has(e)?';opacity:.6':''}`);
+    for(const [x,y] of P.dots)h+=`<circle cx="${x*50}" cy="${y*50}" r="17" style="fill:var(--stock);stroke:var(--dark);stroke-width:5"/>`;
+    return h;
+  },
+  info(P,st){return `${areas(P,st).good.filter(n=>n>=0).length} of ${P.dots.length} galaxies finished`},
+  tap(P,st,x,y){const e=PZ.edges(P.w,P.h).near(x,y);if(e>=0)st.e[e]^=1},
+  won(P,st){const a=areas(P,st);return a.good.every(n=>n>=0)&&!a.stray.length},
+  hero(){const P={w:3,h:3,dots:[[2,1],[5,3],[2,5],[1,3]]},id=[0,0,1,3,2,1,2,2,1],E=PZ.edges(3,3);P.dots=[[2,1],[5,3],[1,3],[2,5],[3,3]];const I=[0,0,1,2,4,1,3,3,1];return {P,st:{e:range(E.n).map(k=>{const [a,b]=E.ends(k);return I[a]===I[b]?0:1})}}}
+});
+}
+</script>
+</body>
+</html>

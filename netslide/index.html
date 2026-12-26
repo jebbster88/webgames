@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netslide</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: clicky, an old switchboard.
+   PICTURE: tiles with wires; the wires light up when they are joined to the power box in the middle. */
+{
+const {rnd,shuffle,range,fill,pick,D4,T,O,G,bg}=PZ;
+const turnOn=(P,st)=>{ /* tiles joined to the middle */
+  const s=new Set([P.src]);for(const i of s){const m=P.m[st.t[i]],x=i%P.w,y=Math.floor(i/P.w);D4.forEach(([dx,dy],k)=>{const X=x+dx,Y=y+dy;if(m>>k&1&&X>=0&&Y>=0&&X<P.w&&Y<P.h){const j=Y*P.w+X;if(P.m[st.t[j]]>>(k+2)%4&1)s.add(j)}})}
+  return s;
+};
+const fixed=(P,row,k)=>k===(row?Math.floor(P.src/P.w):P.src%P.w);
+function slide(P,t,row,k,d){const n=row?P.w:P.h,c=range(n).map(q=>row?k*P.w+q:q*P.w+k),v=c.map(i=>t[i]);c.forEach((i,q)=>t[i]=v[(q-d+n)%n])}
+function hit(P,st,x,y){ /* the arrow at a point outside the board */
+  const X=Math.floor(x/100),Y=Math.floor(y/100);
+  if((X===-1||X===P.w)&&Y>=0&&Y<P.h&&!fixed(P,true,Y))slide(P,st.t,true,Y,X<0?-1:1);
+  else if((Y===-1||Y===P.h)&&X>=0&&X<P.w&&!fixed(P,false,X))slide(P,st.t,false,X,Y<0?-1:1);
+}
+Puzzle({
+  id:'netslide',name:'Netslide',moves:true,done:'All connected!',
+  intro:'Join every wire to the power box in the middle, with no loose ends. Tap an arrow to slide that row or column by one. The tile that falls off one end comes back at the other. You can also drag a row or column. The middle row and column do not move.',
+  levels:[{n:'Easy',s:'3 × 3',w:3,h:3,k:4},{n:'Medium',s:'4 × 4',w:4,h:4,k:7},{n:'Hard',s:'5 × 5',w:5,h:5,k:12},{n:'Huge',s:'5 × 7',w:5,h:7,k:40}],
+  make(L){
+    const {w,h}=L,N=w*h,src=Math.floor(h/2)*w+Math.floor(w/2),m=fill(N),P={w,h,m,src},inn=new Set([src]);
+    while(inn.size<N){
+      const e=[];for(const i of inn)D4.forEach(([dx,dy],k)=>{const X=i%w+dx,Y=Math.floor(i/w)+dy;if(X>=0&&Y>=0&&X<w&&Y<h&&!inn.has(Y*w+X)&&(m[i]&&m[i].toString(2).replace(/0/g,'').length>2?rnd(5)===0:true))e.push([i,k,Y*w+X])});
+      if(!e.length)continue;const [i,k,j]=pick(e);m[i]|=1<<k;m[j]|=1<<(k+2)%4;inn.add(j);
+    }
+    const st={t:range(N)};
+    do{let last='';for(let n=0;n<L.k;){const row=rnd(2)>0,k=rnd(row?h:w),d=rnd(2)?1:-1;if(fixed(P,row,k)||last===`${row}${k}${-d}`)continue;last=`${row}${k}${d}`;slide(P,st.t,row,k,d);n++}}while(this.won(P,st));
+    return {P,st};
+  },
+  view:P=>[-100,-100,P.w*100+200,P.h*100+200],
+  draw(P,st){
+    const on=turnOn(P,st);let h=bg(P.w,P.h);
+    const arrow=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0 -24L22 14H-22Z" style="fill:var(--stock);stroke:var(--stock);stroke-width:8;stroke-linejoin:round"/></g>`;
+    for(let y=0;y<P.h;y++)if(!fixed(P,true,y))h+=arrow(-48,y*100+50,-90)+arrow(P.w*100+48,y*100+50,90);
+    for(let x=0;x<P.w;x++)if(!fixed(P,false,x))h+=arrow(x*100+50,-48,0)+arrow(x*100+50,P.h*100+48,180);
+    st.t.forEach((t,i)=>{
+      const m=P.m[t],l=on.has(i);let d='';D4.forEach(([a,b],k)=>{if(m>>k&1)d+=`M50 50L${50+a*47} ${50+b*47}`});
+      const one=[1,2,4,8].includes(m);
+      h+=G(t,i%P.w*100,Math.floor(i/P.w)*100,T(0,0,'')+`<path class="ln" d="${d}" style="stroke-width:16;stroke-linecap:butt;stroke:${l?'var(--p1)':'var(--muted)'}"/>`+(t===P.src?`<rect x="26" y="26" width="48" height="48" rx="8" style="fill:var(--stock);stroke:var(--dark);stroke-width:5"/><path d="M54 32L40 54H50L46 68L61 46H51Z" style="fill:var(--p5)"/>`:one?`<rect x="30" y="30" width="40" height="40" rx="8" style="fill:${l?'var(--p2)':'var(--dark)'};stroke:${l?'var(--p1)':'var(--muted)'};stroke-width:5"/>`:O(50,50,11,'',`fill:${l?'var(--p1)':'var(--muted)'}`)));
+    });
+    return h;
+  },
+  info(P,st){return `${turnOn(P,st).size} of ${P.w*P.h} tiles have power`},
+  tap(P,st,x,y){hit(P,st,x,y)},
+  arrow(P,st,dx,dy,ui,x,y){if(x==null)return;const i=PZ.at(P,x,y);if(i<0)return hit(P,st,x,y);if(dx&&!fixed(P,true,Math.floor(i/P.w)))slide(P,st.t,true,Math.floor(i/P.w),dx);if(dy&&!fixed(P,false,i%P.w))slide(P,st.t,false,i%P.w,dy)},
+  won(P,st){return turnOn(P,st).size===P.w*P.h},
+  hero:()=>({P:{w:3,h:3,src:4,m:[2,14,8,6,15,8,1,3,8]},st:{t:[0,1,2,3,4,5,6,7,8]}})
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dominosa</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: quiet, a box of dominoes on the table.
+   PICTURE: a sheet of numbers; each domino you place becomes a light tile. */
+{
+const {rnd,shuffle,range,fill,pick,X,L,bg}=PZ;
+const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+const build=P=>S=>{
+  const E=PZ.edges(P.w,P.h),e=S.vs(E.n),t={};
+  for(let i=0;i<P.w*P.h;i++)S.exactly(E.of(i).map(k=>e[k]),1);
+  for(let k=0;k<E.n;k++){const [a,b]=E.ends(k);(t[key(P.v[a],P.v[b])]=t[key(P.v[a],P.v[b])]||[]).push(e[k])}
+  for(const k in t)S.exactly(t[k],1);
+  return {main:e};
+};
+const dup=(P,st)=>{const s={},bad=new Set();st.p.forEach((j,i)=>{if(j>i){const k=key(P.v[i],P.v[j]);if(s[k])for(const q of [i,j,...s[k]])bad.add(q);s[k]=[i,j]}});return bad};
+Puzzle({
+  id:'dominosa',name:'Dominosa',alt:true,
+  intro:'A full set of dominoes fills the grid. Every pair of numbers is in the set exactly once. Find where each domino lies. Tap the line between two numbers to join them. Long-press the line to mark that they are not joined. Red means the same domino is there twice.',
+  levels:[{n:'Easy',s:'0 to 3',k:3,depth:0},{n:'Medium',s:'0 to 5',k:5,depth:1},{n:'Hard',s:'0 to 6',k:6},{n:'Huge',s:'0 to 8',k:8}],
+  make(L){
+    const w=L.k+1,h=L.k+2,E=PZ.edges(w,h),set=[];for(let a=0;a<=L.k;a++)for(let b=a;b<=L.k;b++)set.push([a,b]);
+    for(;;){
+      const p=PZ.dominoes(w,h),P={w,h,k:L.k,v:fill(w*h)},sol=range(E.n).map(e=>{const [a,b]=E.ends(e);return p[a]===b});
+      const slots=range(w*h).filter(i=>p[i]>i);shuffle(set);
+      const lay=(i,d)=>{const f=rnd(2);P.v[i]=d[f];P.v[p[i]]=d[1-f]};slots.forEach((i,n)=>lay(i,set[n]));
+      for(let t=0;t<400;t++){
+        const r=Logic.make({build:build(P),sol});
+        if(r.keep){if(L.depth!=null){const S=new Logic(),b=build(P)(S);if(!S.deduce([],b.main,L.depth))break}return {P,st:{p:fill(w*h,-1),x:fill(E.n)},sol:{p,x:fill(E.n)}}}
+        if(!r.alt)break;
+        /* another answer exists: change two of the dominoes that differ in it */
+        const c=slots.filter(i=>!r.alt[E.id(i,p[i])]),i=pick(c),j=pick(slots.filter(q=>q!==i)),a=[P.v[i],P.v[p[i]]],b=[P.v[j],P.v[p[j]]];
+        lay(i,b);lay(j,a);
+      }
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const bad=dup(P,st),E=PZ.edges(P.w,P.h);let h=bg(P.w,P.h);
+    st.p.forEach((j,i)=>{if(j>i){const x=i%P.w,y=Math.floor(i/P.w),f=j===i+1;h+=`<rect x="${x*100+6}" y="${y*100+6}" width="${f?188:88}" height="${f?88:188}" rx="20" style="fill:${bad.has(i)?'var(--bad)':'var(--stock)'}"/>`+(f?L(x*100+100,y*100+22,x*100+100,y*100+78,'mu','stroke-width:4'):L(x*100+22,y*100+100,x*100+78,y*100+100,'mu','stroke-width:4'))}});
+    P.v.forEach((v,i)=>{h+=X(i%P.w*100+50,Math.floor(i/P.w)*100+50,v,56,st.p[i]>=0?'k':'')});
+    st.x.forEach((v,e)=>{if(v){const [a,b,c,d]=E.seg(e);h+=L(a+(c-a)*.2,b+(d-b)*.2,c-(c-a)*.2,d-(d-b)*.2,'bd','stroke-width:6')}});
+    return h;
+  },
+  info:(P,st)=>`${st.p.filter((j,i)=>j>i).length} of ${P.v.length/2} dominoes placed`,
+  tap(P,st,x,y,alt){
+    const E=PZ.edges(P.w,P.h),e=E.near(x,y);if(e<0)return;const [a,b]=E.ends(e);
+    if(alt){if(st.p[a]!==b)st.x[e]^=1;return}
+    const was=st.p[a]===b;for(const q of [a,b])if(st.p[q]>=0){st.p[st.p[q]]=-1;st.p[q]=-1}
+    if(!was){st.p[a]=b;st.p[b]=a;st.x[e]=0}
+  },
+  won:(P,st)=>st.p.every(j=>j>=0)&&!dup(P,st).size,
+  hero:()=>({P:{w:3,h:3,v:[2,5,1,2,0,1,4,4,3]},st:{p:[3,-1,5,0,-1,2,7,6,-1],x:fill(12)}})
+});
+}
+</script>
+</body>
+</html>

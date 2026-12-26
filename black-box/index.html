@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Box</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: curious, a little lab experiment.
+   PICTURE: a dark box with laser buttons on all four sides; the letters and numbers tell you what each laser did. */
+{
+const {rnd,shuffle,range,fill,T,X,O,bg}=PZ;
+/* Lasers are numbered along the top, the bottom, the left, then the right. The box starts at 1,1. */
+const port=(P,k)=>k<P.w?[k,-1,0,1]:k<2*P.w?[k-P.w,P.h,0,-1]:k<2*P.w+P.h?[-1,k-2*P.w,1,0]:[P.w,k-2*P.w-P.h,-1,0];
+const portAt=(P,x,y)=>y<0&&x>=0&&x<P.w?x:y>=P.h&&x>=0&&x<P.w?P.w+x:x<0&&y>=0&&y<P.h?2*P.w+y:x>=P.w&&y>=0&&y<P.h?2*P.w+P.h+y:-1;
+/* returns 'H' for a hit, 'R' for a reflection, or the number of the exit */
+function fire(P,balls,k){
+  const at=(x,y)=>x>=0&&y>=0&&x<P.w&&y<P.h&&balls[y*P.w+x];
+  let [x,y,dx,dy]=port(P,k),first=true;
+  for(let n=0;n<500;n++){
+    if(at(x+dx,y+dy))return 'H';
+    const a=at(x+dx+dy,y+dy+dx),b=at(x+dx-dy,y+dy-dx);
+    if(first&&(a||b)||a&&b)return 'R';
+    if(a)[dx,dy]=[-dy,-dx];else if(b)[dx,dy]=[dy,dx];
+    else{x+=dx;y+=dy}
+    first=false;
+    const e=portAt(P,x,y);if(e>=0&&(x<0||y<0||x>=P.w||y>=P.h))return e===k?'R':e;
+    if(a||b){const e2=portAt(P,x+dx,y+dy);if(e2>=0&&!at(x+dx,y+dy))return e2===k?'R':e2}
+  }
+  return 'R';
+}
+const nPorts=P=>2*(P.w+P.h),count=st=>st.b.filter(v=>v===1).length;
+const shoot=(P,st,k)=>{const r=fire(P,P.balls,k);st.s[k]=r;if(typeof r==='number')st.s[r]=k};
+Puzzle({
+  id:'black-box',name:'Black Box',alt:true,
+  intro:'Some balls are hidden in the box. Tap a button at the edge to fire a laser. <b>H</b> means the laser hit a ball. <b>R</b> means it came back out where it went in. Two buttons with the same number are the two ends of one laser. A laser turns away when a ball is diagonally in front of it. Tap squares to mark the balls, then press Check.',
+  levels:[{n:'Easy',s:'5 × 5, 3 balls',w:5,h:5,b:3},{n:'Medium',s:'8 × 8, 5 balls',w:8,h:8,b:5},{n:'Hard',s:'8 × 8, 7 balls',w:8,h:8,b:7},{n:'Huge',s:'10 × 10, 8 balls',w:10,h:10,b:8}],
+  make(L){
+    const balls=fill(L.w*L.h);for(const i of shuffle(range(L.w*L.h)).slice(0,L.b))balls[i]=1;
+    const P={w:L.w,h:L.h,n:L.b,balls},st={b:fill(L.w*L.h),s:{},wrong:0,done:false,bad:-1};
+    const sol={...st,b:balls.slice(),done:true,s:{}};for(let k=0;k<nPorts(P);k++)shoot(P,sol,k);
+    return {P,st,sol};
+  },
+  view:P=>[-108,-108,P.w*100+216,P.h*100+216],
+  draw(P,st){
+    let h=bg(P.w,P.h);const num={};let n=0;
+    for(let k=0;k<nPorts(P);k++){const r=st.s[k];if(typeof r==='number'&&num[k]==null)num[k]=num[r]=++n}
+    for(let i=0;i<P.w*P.h;i++){
+      const x=i%P.w,y=Math.floor(i/P.w),v=st.b[i],right=st.done&&P.balls[i];
+      h+=T(x,y,'dk')+(v===1?O(x*100+50,y*100+50,32,right?'ac':''):v===2?O(x*100+50,y*100+50,7,'mu'):'');
+    }
+    for(let k=0;k<nPorts(P);k++){
+      const [x,y]=port(P,k),r=st.s[k],bad=st.bad===k||st.bad>=0&&st.s[st.bad]===k;
+      h+=T(x,y,r==null?'lt':bad?'bd':'')+(r==null?O(x*100+50,y*100+50,10,'k'):X(x*100+50,y*100+50,typeof r==='number'?num[k]:r,46,r==='H'?'bd':typeof r==='number'?'ac':''));
+    }
+    return h;
+  },
+  info:(P,st)=>`${count(st)} of ${P.n} balls. Lasers: ${Object.entries(st.s).filter(([k,r])=>typeof r!=='number'||k<r).length}. Wrong checks: ${st.wrong}`+(st.bad>=0?'. Red does not match.':''),
+  tap(P,st,x,y,alt){
+    x=Math.floor(x/100);y=Math.floor(y/100);
+    if(x>=0&&y>=0&&x<P.w&&y<P.h){const i=y*P.w+x;st.b[i]=alt?(st.b[i]===2?0:2):[1,2,0][st.b[i]];st.bad=-1;return}
+    const k=x<-1||y<-1||x>P.w||y>P.h?-1:portAt(P,x,y);if(k>=0&&st.s[k]==null)shoot(P,st,k);
+  },
+  pad:(P,st)=>[{k:'c',h:'Check',wide:true,label:'Check the balls',off:count(st)!==P.n}],
+  /* any set of balls that gives the same laser results is right */
+  key(P,st,ui,k){
+    if(k!=='c'||count(st)!==P.n)return;
+    const mine=st.b.map(v=>v===1?1:0),diff=range(nPorts(P)).filter(e=>fire(P,mine,e)!==fire(P,P.balls,e));
+    if(!diff.length){st.done=true;return}
+    const e=diff.find(d=>st.s[d]==null)??PZ.pick(diff);shoot(P,st,e);st.bad=e;st.wrong++;
+  },
+  won:(P,st)=>st.done,
+  hero(){const P={w:3,h:3,n:2,balls:[0,0,1,0,0,0,1,0,0]},st={b:[0,0,1,0,2,0,1,0,0],s:{},bad:-1,wrong:0,done:true};for(const k of [0,1,2,8,10,11])shoot(P,st,k);return {P,st}}
+});
+}
+</script>
+</body>
+</html>

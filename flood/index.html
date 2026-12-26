@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flood</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: bright and quick.
+   PICTURE: a board of coloured tiles; the area joined to the top left corner grows with each move. */
+{
+const {rnd,range,nb,T,X,bg,O}=PZ;
+const area=(w,h,c)=>{const s=new Set([0]);for(const i of s)for(const j of nb(i,w,h))if(c[j]===c[0])s.add(j);return s};
+const flood=(w,h,c,k)=>{const o=c.slice();for(const i of area(w,h,c))o[i]=k;return o};
+/* how far the furthest tile is, counted in colour changes, and the total for all tiles */
+function far(w,h,c){
+  const d=Array(w*h).fill(1e9);d[0]=0;let q=[0],sum=0,max=0;
+  while(q.length){const next=[];for(let k=0;k<q.length;k++){const i=q[k];for(const j of nb(i,w,h)){const e=d[i]+(c[i]===c[j]?0:1);if(e<d[j]){d[j]=e;if(e===d[i])q.push(j);else next.push(j)}}}q=next}
+  for(const v of d){sum+=v;if(v>max)max=v}return max*10000+sum;
+}
+/* a good player: tries every pair of colours and keeps the best */
+function solve(w,h,k,c){
+  let n=0;while(!c.every(v=>v===c[0])){
+    let best=1e18,b=0;
+    for(let a=0;a<k;a++){if(a===c[0])continue;const o=flood(w,h,c,a);let s=far(w,h,o)*2;if(s)for(let e=0;e<k;e++)if(e!==a)s=Math.min(s,far(w,h,flood(w,h,o,e))*2+1);if(s<best){best=s;b=a}}
+    c=flood(w,h,c,b);n++;
+  }
+  return n;
+}
+const go=(P,st,k)=>{if(k>=0&&k<P.k&&k!==st.c[0]&&st.n<P.max){st.c=flood(P.w,P.h,st.c,k);st.n++}};
+Puzzle({
+  id:'flood',name:'Flood',moves:true,done:'Flooded!',
+  intro:'Make the whole board one colour. Your area starts at the top left corner. Pick a colour, and your area changes to it and joins every tile of that colour that touches it. Finish before you run out of moves.',
+  levels:[{n:'Easy',s:'10 × 10, 5 colours',w:10,h:10,k:5,x:5},{n:'Medium',s:'12 × 12, 6 colours',w:12,h:12,k:6,x:3},{n:'Hard',s:'12 × 12, 6 colours',w:12,h:12,k:6,x:0},{n:'Huge',s:'16 × 16, 6 colours',w:16,h:16,k:6,x:2}],
+  make(L){const {w,h,k}=L,c=range(w*h).map(()=>rnd(k));return {P:{w,h,k,max:solve(w,h,k,c)+L.x},st:{c,n:0}}},
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){const a=area(P.w,P.h,st.c);return bg(P.w,P.h)+st.c.map((v,i)=>`<rect x="${i%P.w*100-.5}" y="${Math.floor(i/P.w)*100-.5}" width="101" height="101" style="fill:var(--p${v})"/>`+(a.has(i)&&a.size<P.w*P.h?O(i%P.w*100+50,Math.floor(i/P.w)*100+50,9,'k'):'')).join('')},
+  info:(P,st)=>`${P.max-st.n} moves left`,
+  tap(P,st,x,y){const i=PZ.at(P,x,y);if(i>=0)go(P,st,st.c[i])},
+  pad:(P,st)=>range(P.k).map(k=>({k:k+1,h:`<svg viewBox="0 0 34 34"><rect x="2" y="2" width="30" height="30" rx="9" style="fill:var(--p${k})"/></svg>`,label:['Pink','Yellow','Blue','Green','Purple','Orange'][k],off:k===st.c[0]})),
+  key(P,st,ui,k){if(typeof k==='number')go(P,st,k-1)},
+  won:(P,st)=>st.c.every(v=>v===st.c[0]),
+  lost(P,st){return st.n>=P.max?`You used all ${P.max} moves.`:null},
+  hero:()=>({P:{w:5,h:5,k:4,max:9},st:{n:0,c:[2,2,2,0,1,2,2,0,0,1,3,2,2,1,1,3,3,2,2,0,1,3,3,0,0]}})
+});
+}
+</script>
+</body>
+</html>

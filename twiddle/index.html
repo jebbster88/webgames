@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiddle</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: fiddly in the best way.
+   PICTURE: cream numbered tiles; round knobs show where a block can turn. */
+{
+const {rnd,range,T,G,bg}=PZ;
+function turn(P,t,x,y,d){const k=P.k,c=[];for(let b=0;b<k;b++)for(let a=0;a<k;a++)c.push([a,b]);const v=c.map(([a,b])=>t[(y+b)*P.w+x+a]);c.forEach(([a,b],i)=>{const [p,q]=d>0?[k-1-b,a]:[b,k-1-a];t[(y+q)*P.w+x+p]=v[i]})}
+Puzzle({
+  id:'twiddle',name:'Twiddle',moves:true,alt:true,glide:320,done:'In order!',
+  intro:'Put the numbers in order, starting at the top left. Tap a round knob to turn the tiles around it by a quarter turn. Use the two buttons at the bottom to choose the direction. A long press or a right-click turns the other way.',
+  levels:[{n:'Easy',s:'3 × 3, turn 2 × 2',w:3,h:3,k:2,m:5},{n:'Medium',s:'3 × 3, turn 2 × 2',w:3,h:3,k:2,m:60},{n:'Hard',s:'4 × 4, turn 2 × 2',w:4,h:4,k:2,m:90},{n:'Hard',s:'4 × 4, turn 3 × 3',w:4,h:4,k:3,m:90},{n:'Huge',s:'5 × 5, turn 3 × 3',w:5,h:5,k:3,m:120},{n:'Huge',s:'6 × 6, turn 2 × 2',w:6,h:6,k:2,m:200}],
+  make(L){const {w,h,k}=L,P={w,h,k},st={t:range(w*h).map(i=>i+1)};do for(let n=0;n<L.m;n++)turn(P,st.t,rnd(w-k+1),rnd(h-k+1),rnd(2)?1:-1);while(this.won(P,st));return {P,st}},
+  ui:()=>({d:1}),
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    let h=bg(P.w,P.h);
+    st.t.forEach((v,i)=>{const ok=v===i+1;h+=G(v,i%P.w*100,Math.floor(i/P.w)*100,T(0,0,ok?'ac':'lt')+`<text class="x" x="50" y="${50+15}" font-size="42" style="fill:${ok?'var(--onacc)':'var(--dark)'}">${v}</text>`)});
+    for(let y=0;y<=P.h-P.k;y++)for(let x=0;x<=P.w-P.k;x++){const a=(x+P.k/2)*100,b=(y+P.k/2)*100;h+=P.k===2?`<circle cx="${a}" cy="${b}" r="17" style="fill:var(--board2);stroke:var(--ink);stroke-width:4"/>`:`<circle cx="${a}" cy="${b}" r="37" fill="none" style="stroke:var(--board2);stroke-width:7"/>`}
+    return h;
+  },
+  info:(P,st)=>`${st.t.filter((v,i)=>v===i+1).length} of ${P.w*P.h} tiles in place`,
+  tap(P,st,x,y,alt,ui){const f=(v,n)=>Math.max(0,Math.min(n-P.k,Math.round(v/100-P.k/2)));if(PZ.at(P,x,y)<0)return;turn(P,st.t,f(x,P.w),f(y,P.h),alt?-ui.d:ui.d)},
+  pad:(P,st,ui)=>[{k:'l',h:'↺ Left',wide:true,on:ui.d<0,label:'Turn left'},{k:'r',h:'↻ Right',wide:true,on:ui.d>0,label:'Turn right'}],
+  key(P,st,ui,k){if(k==='l')ui.d=-1;if(k==='r')ui.d=1},
+  won:(P,st)=>st.t.every((v,i)=>v===i+1),
+  hero:()=>({P:{w:3,h:3,k:2},st:{t:[1,2,3,4,8,5,7,9,6]}})
+});
+}
+</script>
+</body>
+</html>

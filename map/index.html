@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: gentle, a colouring book with one rule.
+   PICTURE: a made-up map; areas with a small pin are already coloured. */
+{
+const {rnd,shuffle,range,fill,pick,nb,L,O,bg}=PZ;
+const build=(n,adj)=>S=>{
+  const x=range(n).map(()=>S.vs(4));for(const c of x)S.exactly(c,1);
+  for(const [a,b] of adj)for(let k=0;k<4;k++)S.clause([x[a][k]^1,x[b][k]^1]);
+  return {main:x.flat(),x};
+};
+const clash=(P,st)=>{const b=new Set();for(const [p,q] of P.adj)if(st.c[p]&&st.c[p]===st.c[q]){b.add(p);b.add(q)}return b};
+Puzzle({
+  id:'map',name:'Map',
+  intro:'Colour every area of the map. Two areas that share a border must have different colours. Areas that touch only at a corner can be the same. Pick a colour at the bottom, then tap an area. Areas with a pin are fixed.',
+  levels:[{n:'Easy',s:'12 areas',w:12,h:14,k:12,b:.35},{n:'Medium',s:'20 areas',w:14,h:18,k:20,b:.1},{n:'Hard',s:'30 areas',w:16,h:20,k:30,b:0},{n:'Huge',s:'40 areas',w:18,h:22,k:40,b:0}],
+  make(L){
+    const {w,h,k}=L,N=w*h;
+    for(;;){
+      const r=fill(N,-1),q=shuffle(range(N)).slice(0,k);q.forEach((i,n)=>r[i]=n);
+      while(q.length){const m=rnd(q.length),i=q[m],o=nb(i,w,h).filter(j=>r[j]<0);if(!o.length){q.splice(m,1);continue}const j=pick(o);r[j]=r[i];q.push(j)}
+      const size=fill(k);r.forEach(v=>size[v]++);if(Math.min(...size)<3)continue;
+      const A=new Set();for(let i=0;i<N;i++)for(const j of nb(i,w,h))if(r[i]<r[j])A.add(r[i]*100+r[j]);
+      const adj=[...A].map(v=>[Math.floor(v/100),v%100]);
+      const S=new Logic(),{x}=build(k,adj)(S);S.randomise();S.solve();const c=x.map(l=>l.findIndex(v=>S.has(v))+1);
+      const m=Logic.make({build:T=>{const b=build(k,adj)(T);return {main:b.main,g:c.map((v,i)=>{const g=T.v();T.clause([b.x[i][v-1]],g);return g})}},sol:c.flatMap(v=>range(4).map(a=>a===v-1)),back:L.b});
+      const fix=c.map((v,i)=>m.keep[i]?v:0);
+      return {P:{w,h,r,adj,fix},st:{c:fix.slice()},sol:{c}};
+    }
+  },
+  ui:()=>({col:1}),
+  view:P=>[-12,-12,P.w*100+24,P.h*100+24],
+  draw(P,st){
+    const bad=clash(P,st),E=PZ.edges(P.w,P.h);let h=bg(P.w,P.h);const big={};
+    P.r.forEach((v,i)=>{h+=`<rect x="${i%P.w*100-1}" y="${Math.floor(i/P.w)*100-1}" width="102" height="102" style="fill:${st.c[v]?`var(--p${st.c[v]-1})`:'var(--board2)'}"/>`;
+      /* the pin goes on the square with the most of its own area around it */
+      const n=nb(i,P.w,P.h,true).filter(j=>P.r[j]===v).length;if(!big[v]||n>big[v][0])big[v]=[n,i]});
+    let d='';for(let e=0;e<E.n;e++){const [a,b]=E.ends(e);if(P.r[a]!==P.r[b]){const s=E.seg(e);d+=`M${s[0]} ${s[1]}L${s[2]} ${s[3]}`}}
+    h+=`<path class="ln k" style="stroke-width:14" d="${d}"/>`;
+    P.fix.forEach((v,a)=>{const i=big[a][1],x=i%P.w*100+50,y=Math.floor(i/P.w)*100+50;if(v)h+=`<circle cx="${x}" cy="${y}" r="26" style="fill:var(--dark)"/><circle cx="${x}" cy="${y}" r="10" fill="#fff"/>`;else if(bad.has(a))h+=PZ.cross(x,y,28,'k').replace('stroke-width:6','stroke-width:14')});
+    return h;
+  },
+  info:(P,st)=>clash(P,st).size?'Areas with a cross touch an area of the same colour.':`${st.c.filter(v=>v).length} of ${st.c.length} areas coloured`,
+  tap(P,st,x,y,alt,ui){const i=PZ.at(P,x,y);if(i<0)return;const a=P.r[i];if(P.fix[a]){ui.col=P.fix[a];return}st.c[a]=alt||st.c[a]===ui.col?0:ui.col},
+  pad:(P,st,ui)=>range(4).map(k=>({k:k+1,h:`<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="13" style="fill:var(--p${k});stroke:var(--dark);stroke-width:3"/></svg>`,label:['Pink','Yellow','Blue','Green'][k],on:ui.col===k+1})),
+  key(P,st,ui,k){if(k>=1&&k<=4)ui.col=k},
+  won:(P,st)=>st.c.every(v=>v)&&!clash(P,st).size,
+  hero:()=>({P:{w:5,h:5,r:[0,0,1,1,1,0,0,0,1,2,3,3,0,2,2,3,3,4,4,2,3,4,4,4,4],adj:[],fix:[0,2,0,0,1]},st:{c:[1,2,3,4,1]}})
+});
+}
+</script>
+</body>
+</html>

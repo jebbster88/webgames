@@ -23,7 +23,8 @@ const CORE = [
   './icons/icon-512.png',
   './icons/maskable-512.png',
   '../shared/theme.css',
-  '../shared/theme.js'
+  '../shared/theme.js',
+  ...(self.EXTRA || [])      // more files that this game needs offline, such as '../shared/puzzle.js'
 ];
 
 self.addEventListener('install', e => {

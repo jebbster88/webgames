@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnets</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: snappy; things that attract and push away.
+   PICTURE: red and blue magnets that drop into a tray of domino slots. */
+{
+const {rnd,shuffle,range,fill,nb,T,X,O,L,bg}=PZ;
+/* st.m[i] is for the first square of each slot: 0 empty, 1 is + then −, 2 is − then +, 3 is no magnet */
+const poles=(P,m)=>{const o=fill(P.w*P.h);P.d.forEach((j,i)=>{if(j>i&&(m[i]===1||m[i]===2)){o[i]=m[i]===1?1:-1;o[j]=-o[i]}});return o};
+/* the count lines: columns +, columns −, rows +, rows − */
+const lines=P=>[1,-1].flatMap(s=>range(P.w).map(x=>[s,range(P.h).map(y=>y*P.w+x)])).concat([1,-1].flatMap(s=>range(P.h).map(y=>[s,range(P.w).map(x=>y*P.w+x)])));
+const build=P=>S=>{
+  const N=P.w*P.h,p=S.vs(N),m=S.vs(N),g=[],same=(a,b)=>{S.clause([a^1,b]);S.clause([a,b^1])};
+  for(let i=0;i<N;i++){S.clause([p[i]^1,m[i]^1]);if(P.d[i]>i){same(p[i],m[P.d[i]]);same(m[i],p[P.d[i]])}for(const j of nb(i,P.w,P.h))if(j>i){S.clause([p[i]^1,p[j]^1]);S.clause([m[i]^1,m[j]^1])}}
+  lines(P).forEach(([s,c],k)=>{const q=S.v();S.exactly(c.map(i=>(s>0?p:m)[i]),P.n[k],q);g.push(q)});
+  return {main:[...p,...m],g};
+};
+const clash=(P,o)=>{const b=new Set();o.forEach((v,i)=>{if(v)for(const j of nb(i,P.w,P.h))if(o[j]===v)b.add(i)});return b};
+Puzzle({
+  id:'magnets',name:'Magnets',
+  intro:'Each slot holds a magnet or stays blank. A magnet has a + end and a − end. Two + ends may not touch at a side, and two − ends may not touch. The numbers at the top and left count the + ends in that column or row. The numbers at the bottom and right count the − ends. Tap a slot to change it: + first, − first, blank.',
+  levels:[{n:'Easy',s:'5 × 6',w:5,h:6,depth:1,back:.4},{n:'Medium',s:'6 × 7',w:6,h:7,depth:1},{n:'Hard',s:'8 × 9',w:8,h:9}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    for(;;){
+      const P={w,h,d:PZ.dominoes(w,h)},m=fill(N);
+      for(const i of shuffle(range(N).filter(i=>P.d[i]>i))){m[i]=3;if(rnd(6)===0)continue;for(const v of shuffle([1,2])){m[i]=v;if(!clash(P,poles(P,m)).size)break;m[i]=3}}
+      const o=poles(P,m);P.n=lines(P).map(([s,c])=>c.filter(i=>o[i]===s).length);
+      const r=Logic.make({build:build(P),sol:[...o.map(v=>v>0),...o.map(v=>v<0)],depth:L.depth,strict:L.depth!=null,back:L.back});
+      if(!r||!r.keep)continue;P.n=P.n.map((v,k)=>r.keep[k]?v:-1);
+      return {P,st:{m:fill(N)},sol:{m}};
+    }
+  },
+  view:P=>[-105,-105,P.w*100+210,P.h*100+210],
+  draw(P,st){
+    const o=poles(P,st.m),bad=clash(P,o);let h=bg(P.w,P.h);
+    P.d.forEach((j,i)=>{if(j<i)return;const x=i%P.w*100,y=Math.floor(i/P.w)*100,f=j===i+1;h+=`<rect x="${x+4}" y="${y+4}" width="${f?192:92}" height="${f?92:192}" rx="22" style="fill:var(--board2)"/>`;
+      if(st.m[i]===3)h+=PZ.cross(x+(f?100:50),y+(f?50:100),16);
+      if(o[i])for(const k of [i,j]){const a=k%P.w*100,b=Math.floor(k/P.w)*100;h+=`<rect x="${a+9}" y="${b+9}" width="82" height="82" rx="18" style="fill:${o[k]>0?'#e5484d':'#3b82f6'}${bad.has(k)?';stroke:var(--p1);stroke-width:7':''}"/>`+L(a+30,b+50,a+70,b+50,'','stroke:#fff;stroke-width:10')+(o[k]>0?L(a+50,b+30,a+50,b+70,'','stroke:#fff;stroke-width:10'):'')}});
+    lines(P).forEach(([s,c],k)=>{if(P.n[k]<0)return;const col=k<2*P.w,n=c.filter(i=>o[i]===s).length,left=c.filter(i=>!st.m[Math.min(i,P.d[i])]).length,v=P.n[k],cls=n>v||n+left<v?'bd':n===v&&!left?'mu':'';
+      const q=col?k%P.w:(k-2*P.w)%P.h;h+=col?X(q*100+50,s>0?-52:P.h*100+52,v,50,cls):X(s>0?-52:P.w*100+52,q*100+50,v,50,cls)});
+    for(const [x,y,c] of [[-52,-52,'#e5484d'],[P.w*100+52,P.h*100+52,'#3b82f6']])h+=O(x,y,26,'',`fill:${c}`)+X(x,y-2,c==='#e5484d'?'+':'−',46);
+    return h;
+  },
+  info:(P,st)=>`${P.d.filter((j,i)=>j>i&&st.m[i]).length} of ${P.w*P.h/2} slots decided`,
+  tap(P,st,x,y,alt){let i=PZ.at(P,x,y);if(i<0)return;i=Math.min(i,P.d[i]);st.m[i]=(st.m[i]+(alt?3:1))%4},
+  won(P,st){const o=poles(P,st.m);return !clash(P,o).size&&lines(P).every(([s,c],k)=>P.n[k]<0||c.filter(i=>o[i]===s).length===P.n[k])&&P.d.every((j,i)=>j<i||st.m[i]||true)},
+  hero:()=>({P:{w:2,h:2,d:[1,0,3,2],n:[1,1,1,1,1,1,1,1]},st:{m:[1,0,2,0]}})
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slant</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: quick strokes of a pen.
+   PICTURE: a mesh of slanting lines with numbers in circles where they meet. */
+{
+const {rnd,shuffle,range,fill,L,X,T,bg}=PZ;
+/* 1 is \ and 2 is /. Corner points are numbered in a (w+1) by (h+1) grid. */
+const ends=(P,i,v)=>{const x=i%P.w,y=Math.floor(i/P.w),V=P.w+1,a=y*V+x;return v===1?[a,a+V+1]:[a+1,a+V]};
+/* the squares round a point, and the slant that would touch it */
+const round=(P,p)=>{const V=P.w+1,x=p%V,y=Math.floor(p/V),o=[];for(const [a,b,v] of [[-1,-1,1],[0,-1,2],[-1,0,2],[0,0,1]]){const X=x+a,Y=y+b;if(X>=0&&Y>=0&&X<P.w&&Y<P.h)o.push([Y*P.w+X,v])}return o};
+/* squares whose lines are part of a closed loop: keep cutting off loose ends until only loops are left */
+function loop(P,c){
+  const n=(P.w+1)*(P.h+1),deg=fill(n),e=new Map();c.forEach((v,i)=>{if(v){const q=ends(P,i,v);e.set(i,q);deg[q[0]]++;deg[q[1]]++}});
+  for(let more=true;more;){more=false;for(const [i,q] of e)if(deg[q[0]]===1||deg[q[1]]===1){e.delete(i);deg[q[0]]--;deg[q[1]]--;more=true}}
+  return [...e.keys()];
+}
+const build=P=>S=>{
+  const d=S.vs(P.w*P.h),g=[],lit=([i,v])=>v===1?d[i]:d[i]^1;
+  P.c.forEach((v,p)=>{const q=S.v();S.exactly(round(P,p).map(lit),v,q);g.push(q);
+    const r=round(P,p);if(r.length===4)S.clause(r.map(lit))}); /* four lines that all miss the point would make the smallest loop */
+  return {main:d,g};
+};
+Puzzle({
+  id:'slant',name:'Slant',cells:true,
+  intro:'Draw a slanting line in every square, one way or the other. A number in a circle says how many lines touch that point. The lines must never make a closed loop, of any size. Tap a square to change its line.',
+  levels:[{n:'Easy',s:'5 × 5',w:5,h:5,depth:0,back:.2},{n:'Medium',s:'7 × 7',w:7,h:7,depth:0,back:.05},{n:'Hard',s:'8 × 10',w:8,h:10,depth:1},{n:'Huge',s:'11 × 14',w:11,h:14,depth:0}],
+  make(L){
+    const {w,h}=L,N=w*h,P={w,h},lit=i=>(i+2)*2;
+    for(;;){
+      const D=PZ.dsu((w+1)*(h+1)),c=fill(N);
+      for(const i of shuffle(range(N)))for(const v of shuffle([1,2]))if(!c[i]&&D.join(...ends(P,i,v)))c[i]=v;
+      if(c.some(v=>!v))continue;
+      P.c=range((w+1)*(h+1)).map(p=>round(P,p).filter(([i,v])=>c[i]===v).length);
+      const r=Logic.make({build:build(P),sol:c.map(v=>v===1),depth:L.depth,back:L.back,lazy:is=>{
+        const m=range(N).map(i=>is(lit(i))?1:2),l=loop(P,m);return l.length?[l.map(i=>m[i]===1?lit(i)^1:lit(i))]:[];
+      }});
+      if(!r.keep)continue;P.c=P.c.map((v,p)=>r.keep[p]?v:-1);return {P,st:{c:fill(N)},sol:{c}};
+    }
+  },
+  view:P=>[-34,-34,P.w*100+68,P.h*100+68],
+  draw(P,st){
+    let h=bg(P.w,P.h,34);const bad=new Set(loop(P,st.c));
+    st.c.forEach((v,i)=>{const x=i%P.w*100,y=Math.floor(i/P.w)*100;h+=T(i%P.w,Math.floor(i/P.w));if(v)h+=v===1?L(x+4,y+4,x+96,y+96,bad.has(i)?'bd':'ac','stroke-width:11'):L(x+96,y+4,x+4,y+96,bad.has(i)?'bd':'ac','stroke-width:11')});
+    P.c.forEach((v,p)=>{if(v<0)return;const V=P.w+1,r=round(P,p),n=r.filter(([i,q])=>st.c[i]===q).length,o=r.filter(([i])=>!st.c[i]).length,x=p%V*100,y=Math.floor(p/V)*100;
+      h+=`<circle cx="${x}" cy="${y}" r="25" style="fill:${n>v||n+o<v?'var(--bad)':'var(--stock)'};opacity:${n===v&&!o?.6:1}"/>`+X(x,y,v,36,'k')});
+    return h;
+  },
+  info:(P,st)=>loop(P,st.c).length?'The red lines make a loop.':`${st.c.filter(v=>v).length} of ${P.w*P.h} squares done`,
+  tap(P,st,x,y,alt){const i=PZ.at(P,x,y);if(i>=0)st.c[i]=(st.c[i]+(alt?2:1))%3},
+  won:(P,st)=>st.c.every(v=>v)&&!loop(P,st.c).length&&P.c.every((v,p)=>v<0||round(P,p).filter(([i,q])=>st.c[i]===q).length===v),
+  hero(){const P={w:3,h:3},c=[1,2,2,1,1,2,2,1,2];P.c=range(16).map(p=>round(P,p).filter(([i,v])=>c[i]===v).length);for(const k of [0,2,3,4,7,8,11,13,15])P.c[k]=-1;return {P,st:{c}}}
+});
+}
+</script>
+</body>
+</html>

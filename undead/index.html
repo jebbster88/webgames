@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undead</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: spooky but friendly.
+   PICTURE: a dark hall with slanting mirrors and three cartoon monsters. */
+{
+const {rnd,range,fill,pick,D4,L,X,T,bg}=PZ;
+/* P.r: 0 room, 1 mirror \, 2 mirror /. st.v: 1 ghost, 2 vampire, 3 zombie.
+   Clues are numbered along the top, the bottom, the left, then the right. */
+const door=(P,k)=>k<P.w?[k,-1,2]:k<2*P.w?[k-P.w,P.h,0]:k<2*P.w+P.h?[-1,k-2*P.w,1]:[P.w,k-2*P.w-P.h,3];
+/* the rooms along a line of sight: [square, has it met a mirror yet] */
+function sight(P,k){
+  let [x,y,d]=door(P,k),m=false;const o=[];
+  for(let n=0;n<200;n++){x+=D4[d][0];y+=D4[d][1];if(x<0||y<0||x>=P.w||y>=P.h)break;const i=y*P.w+x,r=P.r[i];if(!r)o.push([i,m]);else{m=true;d=r===1?[3,2,1,0][d]:[1,0,3,2][d]}}
+  return o;
+}
+const shows=(v,m)=>v===3||v===(m?1:2);
+const build=P=>S=>{
+  const x=P.r.map(r=>r?null:S.vs(3)),main=x.filter(c=>c).flat();for(const c of x)if(c)S.exactly(c,1);
+  for(let t=0;t<3;t++)S.exactly(x.filter(c=>c).map(c=>c[t]),P.n[t]);
+  P.c.forEach((v,k)=>S.exactly(sight(P,k).map(([i,m])=>x[i][m?1:0]^1),v));
+  return {main};
+};
+const FACE=[ /* ghost, vampire, zombie; drawn round 0,0 */
+  '<path d="M-28 32V-6A28 28 0 0 1 28 -6V32L14 22L0 32L-14 22Z" fill="#eef2f7" stroke="#10131c" stroke-width="4" stroke-linejoin="round"/><circle cx="-10" cy="-8" r="5.5" fill="#10131c"/><circle cx="10" cy="-8" r="5.5" fill="#10131c"/><ellipse cx="0" cy="8" rx="6" ry="8" fill="#10131c"/>',
+  '<path d="M-36 34L-30 -4L-12 14H12L30 -4L36 34Z" fill="#a4133c" stroke="#10131c" stroke-width="4" stroke-linejoin="round"/><circle cy="-6" r="25" fill="#f3d9d9" stroke="#10131c" stroke-width="4"/><path d="M-25 -8A25 25 0 0 1 25 -8L12 -18L0 -7L-12 -18Z" fill="#10131c"/><circle cx="-9" cy="-3" r="4" fill="#d00000"/><circle cx="9" cy="-3" r="4" fill="#d00000"/><path d="M-8 8H8L5 16L2 8M-8 8L-5 16L-2 8" fill="#fff" stroke="#10131c" stroke-width="2.5"/>',
+  '<rect x="-26" y="-32" width="52" height="60" rx="14" fill="#7cb342" stroke="#10131c" stroke-width="4"/><path d="M-26 -16V-20A12 12 0 0 1 -14 -32H14A12 12 0 0 1 26 -20V-14L14 -20L4 -13L-8 -20L-18 -13Z" fill="#33491a"/><circle cx="-10" cy="-4" r="7" fill="#fff"/><circle cx="11" cy="-4" r="5" fill="#fff"/><circle cx="-9" cy="-3" r="3" fill="#10131c"/><circle cx="11" cy="-3" r="2.5" fill="#10131c"/><path d="M-12 14H12M-6 10V18M2 10V18" stroke="#10131c" stroke-width="3.5" stroke-linecap="round"/>'];
+const NAMES=['ghost','vampire','zombie'];
+const pad=PZ.digits({max:()=>3,skip:(P,i)=>P.r[i]>0,say:v=>NAMES[v-1],label:(v,raw)=>raw?FACE[v-1]:`<svg viewBox="-40 -40 80 80">${FACE[v-1]}</svg>`});
+Puzzle({
+  id:'undead',name:'Undead',...pad,
+  intro:'Put a ghost, a vampire or a zombie in every room. The number at the edge says how many monsters you can see when you look in from there. Mirrors turn your view. <b>Zombies</b> can always be seen. <b>Vampires</b> cannot be seen in a mirror. <b>Ghosts</b> can only be seen in a mirror. The line above the board says how many of each there are.',
+  levels:[{n:'Easy',s:'4 × 4',w:4,h:4,depth:0},{n:'Medium',s:'5 × 5',w:5,h:5,depth:1},{n:'Hard',s:'6 × 6',w:6,h:6},{n:'Huge',s:'7 × 7',w:7,h:7,depth:1}],
+  make(L){
+    const {w,h}=L,N=w*h,K=2*(w+h);
+    for(;;){
+      const P={w,h,r:range(N).map(()=>rnd(100)<38?1+rnd(2):0)},v=P.r.map(r=>r?0:1+rnd(3)),rooms=range(N).filter(i=>v[i]);if(rooms.length<N*.5)continue;
+      for(let t=0;t<60;t++){
+        P.n=[1,2,3].map(k=>v.filter(q=>q===k).length);P.c=range(K).map(k=>sight(P,k).filter(([i,m])=>shows(v[i],m)).length);
+        const r=Logic.make({build:build(P),sol:rooms.flatMap(i=>[1,2,3].map(k=>v[i]===k))});
+        if(r.keep){if(L.depth!=null){const S=new Logic(),b=build(P)(S);if(!S.deduce([],b.main,L.depth))break}return {P,st:{v:fill(N),m:fill(N)},sol:{v,m:fill(N)}}}
+        if(!r.alt)break;
+        const x=rooms.filter((i,q)=>!r.alt[q*3+v[i]-1]);v[pick(x)]=1+rnd(3);
+      }
+    }
+  },
+  view:P=>[-90,-90,P.w*100+180,P.h*100+180],
+  draw(P,st,ui){
+    let h=bg(P.w,P.h);
+    P.r.forEach((r,i)=>{const x=i%P.w*100,y=Math.floor(i/P.w)*100;if(r){h+=T(i%P.w,Math.floor(i/P.w),'dk')+(r===1?L(x+16,y+16,x+84,y+84,'','stroke:#9fd8ef;stroke-width:12'):L(x+84,y+16,x+16,y+84,'','stroke:#9fd8ef;stroke-width:12'))}else h+=pad.back(P,st,i,ui,null,false)+pad.face(P,st,i)});
+    P.c.forEach((v,k)=>{const [x,y]=door(P,k),s=sight(P,k),n=s.filter(([i,m])=>shows(st.v[i],m)).length,o=s.filter(([i])=>!st.v[i]).length;h+=X(x<0?-46:x===P.w?P.w*100+46:x*100+50,y<0?-46:y===P.h?P.h*100+46:y*100+50,v,50,n>v||n+o<v?'bd':!o?'mu':'')});
+    return h;
+  },
+  info:(P,st)=>'Placed: '+NAMES.map((n,k)=>`${n}s ${st.v.filter(v=>v===k+1).length}/${P.n[k]}`).join(', '),
+  won:(P,st)=>P.r.every((r,i)=>r||st.v[i])&&P.n.every((n,k)=>st.v.filter(v=>v===k+1).length===n)&&P.c.every((v,k)=>sight(P,k).filter(([i,m])=>shows(st.v[i],m)).length===v),
+  hero(){const P={w:3,h:3,r:[0,2,0,0,0,1,1,0,0],n:[2,2,2]},v=[1,0,2,3,1,0,0,2,3];P.c=range(12).map(k=>sight(P,k).filter(([i,m])=>shows(v[i],m)).length);return {P,st:{v,m:fill(9)}}}
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keen</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: sharp, a bit of mental maths.
+   PICTURE: a grid with thick boxes; each box has a small sum in the corner. */
+{
+const {rnd,shuffle,range,fill,pick,nb,X,L,bg}=PZ;
+const OPS={'+':'+','-':'−','*':'×','/':'÷','':''};
+const makes=(op,t,v)=>op==='+'?v.reduce((a,b)=>a+b,0)===t:op==='*'?v.reduce((a,b)=>a*b,1)===t:op==='-'?Math.abs(v[0]-v[1])===t:op==='/'?Math.max(...v)===t*Math.min(...v):v[0]===t;
+const build=P=>S=>{
+  const n=P.w,x=range(n*n).map(()=>S.vs(n));
+  for(const c of x)S.exactly(c,1);for(const g of PZ.lines(n,n))for(let k=0;k<n;k++)S.exactly(g.map(i=>x[i][k]),1);
+  P.box.forEach(b=>{
+    /* list every set of numbers that this box allows; exactly one of them is right */
+    const sets=[];(function f(v){
+      if(v.length===b.c.length){if(makes(b.op,b.t,v))sets.push(v);return}
+      const i=b.c[v.length];for(let k=1;k<=n;k++)if(!v.some((q,m)=>q===k&&(b.c[m]%n===i%n||Math.floor(b.c[m]/n)===Math.floor(i/n))))f([...v,k]);
+    })([]);
+    const s=S.vs(sets.length);S.exactly(s,1);
+    sets.forEach((v,m)=>v.forEach((k,q)=>S.clause([s[m]^1,x[b.c[q]][k-1]])));
+    b.c.forEach((i,q)=>{for(let k=1;k<=n;k++)S.clause([x[i][k-1]^1,...s.filter((_,m)=>sets[m][q]===k)])});
+  });
+  return {main:x.flat()};
+};
+const pad=PZ.digits({max:P=>P.w});
+Puzzle({
+  id:'keen',name:'Keen',...pad,
+  intro:'Put the numbers in the grid so that no number is repeated in any row or column. A 5 × 5 grid uses 1 to 5. The small sum in each thick box tells you what its numbers make: <b>12×</b> means they multiply to 12. For − and ÷ the box has two squares, and either number can come first.',
+  levels:[{n:'Small',s:'4 × 4',w:4,depth:0,ops:'+-'},{n:'Easy',s:'5 × 5',w:5,depth:0,ops:'+-*/'},{n:'Medium',s:'6 × 6',w:6,depth:1,ops:'+-*/'},{n:'Hard',s:'6 × 6',w:6,ops:'+-*/',big:1},{n:'Huge',s:'7 × 7',w:7,depth:1,ops:'+-*/'}],
+  make(L){
+    const w=L.w,N=w*w;
+    for(;;){
+      const v=PZ.latin(w),id=fill(N,-1),box=[];
+      for(const s of shuffle(range(N))){
+        if(id[s]>=0)continue;const c=[s],k=rnd(5)<(L.big?3:2)?3:2;id[s]=box.length;
+        while(c.length<k){const o=c.flatMap(i=>nb(i,w,w)).filter(j=>id[j]<0);if(!o.length)break;const j=pick(o);id[j]=box.length;c.push(j)}
+        box.push({c});
+      }
+      if(box.filter(b=>b.c.length===1).length>w*.8)continue;
+      for(const b of box){
+        b.c.sort((a,c)=>a-c);const q=b.c.map(i=>v[i]);
+        if(q.length===1){b.op='';b.t=q[0];continue}
+        const o=L.ops.split('').filter(p=>p==='+'||p==='*'||q.length===2&&(p==='-'||Math.max(...q)%Math.min(...q)===0));
+        b.op=o.includes('/')&&rnd(2)?'/':pick(o);
+        b.t=b.op==='+'?q.reduce((a,c)=>a+c,0):b.op==='*'?q.reduce((a,c)=>a*c,1):b.op==='-'?Math.abs(q[0]-q[1]):Math.max(...q)/Math.min(...q);
+      }
+      const P={w,h:w,id,box};
+      if(L.depth!=null){const S=new Logic(),b=build(P)(S);if(!S.deduce([],b.main,L.depth))continue}
+      else if(!Logic.make({build:build(P),sol:v.flatMap(k=>range(w).map(q=>q===k-1))}).keep)continue;
+      return {P,st:{v:fill(N),m:fill(N)},sol:{v,m:fill(N)}};
+    }
+  },
+  view:P=>[-12,-12,P.w*100+24,P.h*100+24],
+  draw(P,st,ui){
+    const bad=PZ.repeats(st.v,PZ.lines(P.w,P.w)),E=PZ.edges(P.w,P.w);let h=bg(P.w,P.w,10);
+    for(let i=0;i<P.w*P.w;i++)h+=pad.back(P,st,i,ui,bad)+pad.face(P,st,i,'',50,14);
+    for(let e=0;e<E.n;e++){const [a,b]=E.ends(e);if(P.id[a]!==P.id[b])h+=L(...E.seg(e),'','stroke-width:7')}
+    h+=`<rect x="0" y="0" width="${P.w*100}" height="${P.w*100}" fill="none" class="ln" style="stroke-width:7"/>`;
+    for(const b of P.box){const i=b.c[0],full=b.c.every(j=>st.v[j]),ok=makes(b.op,b.t,b.c.map(j=>st.v[j]));
+      h+=`<text class="x ${full&&!ok?'bd':'ac'}" style="text-anchor:start" x="${i%P.w*100+11}" y="${Math.floor(i/P.w)*100+33}" font-size="27">${b.t}${OPS[b.op]}</text>`}
+    return h;
+  },
+  info:(P,st)=>`${st.v.filter(v=>v).length} of ${P.w*P.w} squares filled`,
+  won:(P,st)=>PZ.full(st,PZ.lines(P.w,P.w))&&P.box.every(b=>makes(b.op,b.t,b.c.map(j=>st.v[j]))),
+  hero:()=>({P:{w:3,h:3,id:[0,0,1,2,3,1,2,3,3],box:[{c:[0,1],op:'+',t:3},{c:[2,5],op:'/',t:3},{c:[3,6],op:'*',t:6},{c:[4,7,8],op:'+',t:6}]},st:{v:[1,2,3,2,3,1,3,1,2],m:fill(9)}})
+});
+}
+</script>
+</body>
+</html>

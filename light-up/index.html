@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Up</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: cosy, lamps going on in a dark house.
+   PICTURE: dark rooms that turn warm yellow when a bulb lights them. */
+{
+const {rnd,shuffle,range,fill,T,X,O,bg,D4}=PZ;
+const sees=(P,i)=>{const o=[];for(const [dx,dy] of D4){let x=i%P.w+dx,y=Math.floor(i/P.w)+dy;while(x>=0&&y>=0&&x<P.w&&y<P.h&&P.g[y*P.w+x]===-1){o.push(y*P.w+x);x+=dx;y+=dy}}return o};
+const build=P=>S=>{
+  const N=P.w*P.h,b=range(N).map(i=>P.g[i]===-1?S.v():S.F),g=[];
+  for(const line of PZ.lines(P.w,P.h)){let r=[];for(const i of [...line,-1]){if(i>=0&&P.g[i]===-1)r.push(b[i]);else{if(r.length>1)S.card(r,0,1);r=[]}}}
+  for(let i=0;i<N;i++){
+    if(P.g[i]===-1)S.clause([b[i],...sees(P,i).map(j=>b[j])]);
+    else if(P.g[i]>=0){const q=S.v();S.exactly(PZ.nb(i,P.w,P.h).map(j=>b[j]),P.g[i],q);g.push(q)}
+  }
+  return {main:b.filter(l=>l!==S.F),g};
+};
+const lit=(P,st)=>{const s=new Map();st.c.forEach((v,i)=>{if(v===1)for(const j of [i,...sees(P,i)])s.set(j,(s.get(j)||0)+1)});return s};
+const near=(P,st,i)=>PZ.nb(i,P.w,P.h).filter(j=>st.c[j]===1).length;
+Puzzle({
+  id:'light-up',name:'Light Up',cells:true,alt:true,
+  intro:'Put light bulbs in the empty squares so that every one is lit. A bulb lights its row and column until a wall stops the light. No bulb may shine on another bulb. A number on a wall says how many bulbs touch its sides. Tap for a bulb, and tap again for a dot that means "no bulb here".',
+  levels:[{n:'Easy',s:'7 × 7',w:7,h:7,depth:0,back:.3},{n:'Medium',s:'8 × 10',w:8,h:10,depth:1},{n:'Hard',s:'10 × 10',w:10,h:10},{n:'Huge',s:'12 × 15',w:12,h:15,depth:1}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    for(;;){
+      const g=fill(N,-1),P={w,h,g},st={c:fill(N)};
+      for(const i of shuffle(range(N)).slice(0,N*.12))g[i]=g[N-1-i]=-2;
+      for(const i of shuffle(range(N)))if(g[i]===-1&&!lit(P,st).has(i))st.c[i]=1;
+      for(let i=0;i<N;i++)if(g[i]!==-1)g[i]=near(P,st,i);
+      const walls=range(N).filter(i=>g[i]>=0);
+      const r=Logic.make({build:build(P),sol:range(N).filter(i=>g[i]===-1).map(i=>!!st.c[i]),depth:L.depth,strict:L.depth!=null,back:L.back});
+      if(!r||!r.keep)continue;walls.forEach((i,k)=>{if(!r.keep[k])g[i]=-2});
+      return {P,st:{c:fill(N)},sol:st};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const s=lit(P,st);let h=bg(P.w,P.h);
+    P.g.forEach((v,i)=>{
+      const x=i%P.w,y=Math.floor(i/P.w),cx=x*100+50,cy=y*100+50;
+      if(v!==-1){const n=v>=0?near(P,st,i):0;h+=T(x,y,'lt')+(v>=0?X(cx,cy,v,54,n===v?'k':n>v?'bd':'k').replace('class="x k"',`class="x k" style="opacity:${n===v?.35:1}"`):'');return}
+      h+=T(x,y,'dk',s.has(i)?'fill:color-mix(in srgb,var(--board2) 45%,#ffd166 55%)':'');
+      if(st.c[i]===1){const bad=s.get(i)>1;h+=`<circle cx="${cx}" cy="${cy-6}" r="27" style="fill:${bad?'var(--bad)':'#fff3b0'};stroke:var(--dark);stroke-width:5"/><rect x="${cx-11}" y="${cy+18}" width="22" height="17" rx="5" style="fill:var(--dark)"/>`}
+      else if(st.c[i]===2)h+=O(cx,cy,8,s.has(i)?'k':'mu');
+    });
+    return h;
+  },
+  info(P,st){const s=lit(P,st);return `${P.g.filter((v,i)=>v===-1&&!s.has(i)).length} squares still dark`},
+  tap(P,st,x,y,alt){const i=PZ.at(P,x,y);if(i>=0&&P.g[i]===-1)st.c[i]=alt?(st.c[i]===2?0:2):(st.c[i]+1)%3},
+  won(P,st){const s=lit(P,st);return P.g.every((v,i)=>v===-1?s.has(i)&&!(st.c[i]===1&&s.get(i)>1):v<0||near(P,st,i)===v)},
+  hero:()=>({P:{w:3,h:3,g:[-1,-1,-1,-1,2,-1,1,-1,-2]},st:{c:[0,1,0,1,0,0,0,2,0]}})
+});
+}
+</script>
+</body>
+</html>

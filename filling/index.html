@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filling</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: slow and satisfying, like colouring in.
+   PICTURE: areas of matching numbers that take a colour when they are the right size. */
+{
+const {rnd,shuffle,range,fill,pick,nb,T,L,bg}=PZ;
+const N=P=>P.w*P.h,groups=(P,v)=>PZ.groups(P.w,P.h,(a,b)=>v[a]===v[b],i=>v[i]);
+/* a random split where two areas of the same size never touch */
+function split(w,h,max){
+  for(;;){
+    const id=fill(w*h,-1);let n=0;
+    for(const s of shuffle(range(w*h))){
+      if(id[s]>=0)continue;const k=1+rnd(max),c=[s];id[s]=n;
+      while(c.length<k){const o=c.flatMap(i=>nb(i,w,h)).filter(j=>id[j]<0);if(!o.length)break;const j=pick(o);id[j]=n;c.push(j)}n++;
+    }
+    /* join areas that break the rule, until none do or one gets too big */
+    for(let t=0;t<200;t++){
+      const size=fill(n);id.forEach(g=>size[g]++);let hit=null;
+      for(let i=0;i<w*h&&!hit;i++)for(const j of nb(i,w,h))if(id[i]!==id[j]&&size[id[i]]===size[id[j]]){hit=[id[i],id[j]];break}
+      if(!hit){if(Math.max(...size)<=9)return id.map(g=>size[g]);break}
+      if(size[hit[0]]*2>9)break;
+      id.forEach((g,i)=>{if(g===hit[1])id[i]=hit[0]});
+    }
+  }
+}
+const build=(w,h,sol)=>S=>{
+  const x=range(w*h).map(()=>S.vs(9));
+  x.forEach((c,i)=>{
+    S.exactly(c,1);
+    for(let k=1;k<9;k++)S.clause([c[k]^1,...nb(i,w,h).map(j=>x[j][k])]);
+    for(const j of nb(i,w,h)){if(j>i)S.clause([c[0]^1,x[j][0]^1]);for(const q of nb(i,w,h))if(q>j)S.clause([c[1]^1,x[j][1]^1,x[q][1]^1])}
+  });
+  return {main:x.flat(),g:sol.map((v,i)=>{const g=S.v();S.clause([x[i][v-1]],g);return g})};
+};
+const pad=PZ.digits({max:()=>9,given:(P,i)=>P.g[i]>0});
+Puzzle({
+  id:'filling',name:'Filling',...pad,
+  intro:'Put a number in every square. Squares with the same number that touch at a side make one area. Each number must be the size of its area, so a 4 is always in an area of four squares. Two areas of the same size can only touch at a corner.',
+  levels:[{n:'Small',s:'5 × 5',w:5,h:5,m:4,b:.2},{n:'Easy',s:'7 × 7',w:7,h:7,m:5,b:.3},{n:'Medium',s:'7 × 9',w:7,h:9,m:5,b:.08},{n:'Hard',s:'9 × 9',w:9,h:9,m:6,b:0}],
+  make(L){
+    const {w,h}=L;
+    for(;;){
+      const v=split(w,h,L.m),lit=(i,k)=>(2+i*9+k-1)*2;
+      const lazy=is=>{
+        const m=range(w*h).map(i=>range(9).findIndex(k=>is(lit(i,k+1)))+1),{g}=PZ.groups(w,h,(a,b)=>m[a]===m[b]),out=[];
+        for(const c of g){const k=m[c[0]];
+          if(c.length>k)out.push(c.slice(0,k+1).map(i=>lit(i,k)^1)); /* cells are listed outward from the first, so any first part is joined */
+          else if(c.length<k)out.push([...c.map(i=>lit(i,k)^1),...new Set(c.flatMap(i=>nb(i,w,h)).filter(j=>m[j]!==k).map(j=>lit(j,k)))])}
+        return out;
+      };
+      const r=Logic.make({build:build(w,h,v),sol:v.flatMap(k=>range(9).map(q=>q===k-1)),lazy,back:L.b});
+      if(!r.keep)continue;
+      const g=v.map((k,i)=>r.keep[i]?k:0);
+      return {P:{w,h,g},st:{v:g.slice(),m:fill(w*h)},sol:{v,m:fill(w*h)}};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st,ui){
+    const {id,g}=groups(P,st.v),E=PZ.edges(P.w,P.h);let h=bg(P.w,P.h);
+    for(let i=0;i<N(P);i++){
+      const k=st.v[i],n=k?g[id[i]].length:0;
+      h+=k&&n===k?T(i%P.w,Math.floor(i/P.w),'',`fill:color-mix(in srgb,var(--board2) 45%,var(--p${k-1}) 55%)`):k&&n>k?T(i%P.w,Math.floor(i/P.w),'bd'):pad.back(P,st,i,{},null,false);
+      if(ui.cur===i)h+=`<rect class="cur" x="${i%P.w*100+6}" y="${Math.floor(i/P.w)*100+6}" width="88" height="88" rx="12"/>`;
+      h+=pad.face(P,st,i,P.g[i]?'':'ac').replace('class="x ac"',k&&n===k?'class="x"':'class="x ac"');
+    }
+    for(let e=0;e<E.n;e++){const [a,b]=E.ends(e);if(st.v[a]&&st.v[b]&&st.v[a]!==st.v[b])h+=L(...E.seg(e),'','stroke-width:6')}
+    return h;
+  },
+  info:(P,st)=>`${st.v.filter(v=>v).length} of ${N(P)} squares filled`,
+  won:(P,st)=>st.v.every(v=>v)&&groups(P,st.v).g.every(c=>c.length===st.v[c[0]]),
+  hero:()=>({P:{w:3,h:3,g:fill(9)},st:{v:[1,3,3,4,4,3,4,4,1],m:fill(9)}})
+});
+}
+</script>
+</body>
+</html>

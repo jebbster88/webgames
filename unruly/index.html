@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unruly</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: simple rules, bold colours.
+   PICTURE: a grid of yellow and blue tiles. */
+{
+const {range,fill,T,O,bg}=PZ;
+const trios=(w,h)=>PZ.lines(w,h).flatMap(l=>range(l.length-2).map(k=>l.slice(k,k+3)));
+const build=(w,h,c)=>S=>{
+  const x=S.vs(w*h);for(const t of trios(w,h))S.card(t.map(i=>x[i]),1,2);for(const l of PZ.lines(w,h))S.exactly(l.map(i=>x[i]),l.length/2);
+  return {main:x,g:(c||[]).map((v,i)=>{const q=S.v();S.clause([v===1?x[i]:x[i]^1],q);return q})};
+};
+Puzzle({
+  id:'unruly',name:'Unruly',cells:true,...PZ.paint((v,alt)=>(v+(alt?2:1))%3,(P,st,i)=>!P.g[i]),
+  intro:'Make every square yellow or blue. Never have three squares of the same colour next to each other in a row or column. Each row and each column must have the same number of yellow and blue squares. Tap to change a square. Squares with a dot are fixed. Drag to paint many squares.',
+  levels:[{n:'Small',s:'6 × 6',w:6,h:6,depth:0,b:.12},{n:'Easy',s:'8 × 8',w:8,h:8,depth:0,b:.08},{n:'Medium',s:'8 × 8',w:8,h:8,depth:1},{n:'Hard',s:'10 × 10',w:10,h:10,depth:1},{n:'Huge',s:'12 × 14',w:12,h:14,depth:0,b:.03}],
+  make(L){
+    const {w,h}=L,S=new Logic(),{main}=build(w,h)(S);S.randomise();S.solve();const c=main.map(l=>S.has(l)?1:2);
+    const r=Logic.make({build:build(w,h,c),sol:c.map(v=>v===1),depth:L.depth,back:L.b}),g=c.map((v,i)=>r.keep[i]?v:0);
+    return {P:{w,h,g},st:{c:g.slice()},sol:{c}};
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const bad=new Set(),c=st.c;for(const t of trios(P.w,P.h))if(c[t[0]]&&c[t[0]]===c[t[1]]&&c[t[1]]===c[t[2]])t.forEach(i=>bad.add(i));
+    for(const l of PZ.lines(P.w,P.h))for(const v of [1,2]){const q=l.filter(i=>c[i]===v);if(q.length>l.length/2)q.forEach(i=>bad.add(i))}
+    return bg(P.w,P.h)+c.map((v,i)=>{const x=i%P.w,y=Math.floor(i/P.w);return T(x,y,'',v?`fill:var(--p${v})`:'')+(P.g[i]?O(x*100+50,y*100+50,11,'k','opacity:.55'):'')+(bad.has(i)?PZ.cross(x*100+50,y*100+50,20,'').replace('stroke-width:6','stroke-width:10;stroke:#c1121f'):'')}).join('');
+  },
+  info:(P,st)=>`${st.c.filter(v=>!v).length} squares left`,
+  won:(P,st)=>st.c.every(v=>v)&&trios(P.w,P.h).every(t=>new Set(t.map(i=>st.c[i])).size>1)&&PZ.lines(P.w,P.h).every(l=>l.filter(i=>st.c[i]===1).length===l.length/2),
+  hero:()=>({P:{w:4,h:4,g:[0,1,0,0,0,0,2,0,0,0,0,0,2,0,0,0]},st:{c:[1,1,2,2,1,2,2,1,2,1,1,2,2,2,1,1]}})
+});
+}
+</script>
+</body>
+</html>

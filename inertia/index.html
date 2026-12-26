@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inertia</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: slippery fun, one careful push at a time.
+   PICTURE: a ball on dark ice, bright gems, stone walls, spiky mines and rings that stop you. */
+{
+const {rnd,shuffle,range,fill,T,O,L,bg,G}=PZ;
+/* squares: 0 ice, 1 wall, 2 mine, 3 gem, 4 stop ring */
+const D8=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+/* slide from square i. Returns {end, over: squares passed, dead} */
+function slide(P,g,i,[dx,dy],gem=()=>false){
+  let x=i%P.w,y=Math.floor(i/P.w);const over=[];
+  for(;;){
+    const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=P.w||Y>=P.h||g[Y*P.w+X]===1)break;
+    x=X;y=Y;const j=y*P.w+x;over.push(j);
+    if(g[j]===2)return {end:j,over,dead:true};
+    if(g[j]===4)break;
+  }
+  return {end:y*P.w+x,over};
+}
+function go(P,st,dx,dy){
+  if(st.dead||!dx&&!dy)return;const r=slide(P,P.g,st.at,[dx,dy]);if(r.end===st.at)return;
+  for(const j of r.over)if(P.g[j]===3)st.got[j]=1;st.at=r.end;st.dead=!!r.dead;
+}
+const GEM='<path d="M0 -30L26 0L0 30L-26 0Z" style="fill:var(--p2);stroke:var(--ink);stroke-width:4;stroke-linejoin:round"/><path d="M-12 -4L0 -17L12 -4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>';
+const MINE='<g stroke="#d43c3c" stroke-width="7" stroke-linecap="round"><path d="M0 -32V32M-32 0H32M-23 -23L23 23M-23 23L23 -23"/></g><circle r="20" fill="#d43c3c"/><circle cx="-7" cy="-7" r="5" fill="#fff" opacity=".7"/>';
+Puzzle({
+  id:'inertia',name:'Inertia',moves:true,glide:3000,done:'Every gem!',
+  intro:'Slide the ball to pick up all the gems. The ball does not stop until it reaches a wall, the edge, or a ring. It picks up each gem that it passes over. If it touches a mine, you lose. The ball can go in eight directions. Tap where you want it to go.',
+  levels:[{n:'Small',s:'8 × 8',w:8,h:8},{n:'Medium',s:'10 × 12',w:10,h:12},{n:'Big',s:'12 × 16',w:12,h:16}],
+  make(L){
+    const {w,h}=L,N=w*h,P={w,h};
+    for(;;){
+      const c=shuffle(range(N)),g=fill(N),k=Math.floor(N*.17);c.slice(0,k).forEach(i=>g[i]=1);c.slice(k,2*k).forEach(i=>g[i]=2);c.slice(2*k,3*k).forEach(i=>g[i]=4);
+      const s=c[3*k];g[s]=4;
+      /* A gem may only go where the ball can pass and still come back to the start. */
+      const mv=range(N).map(i=>g[i]===1||g[i]===2?[]:D8.map(d=>slide(P,g,i,d)).filter(r=>!r.dead&&r.end!==i));
+      const fw=new Set([s]);for(const i of fw)for(const r of mv[i])fw.add(r.end);
+      const bk=new Set([s]);for(let more=true;more;){more=false;for(const i of fw)if(!bk.has(i)&&mv[i].some(r=>bk.has(r.end))){bk.add(i);more=true}}
+      const ok=new Set();for(const i of bk)for(const r of mv[i])if(bk.has(r.end))for(const j of r.over)if(g[j]===0)ok.add(j);
+      const n=Math.floor(N*.15);if(ok.size<n)continue;
+      for(const i of shuffle([...ok]).slice(0,n))g[i]=3;
+      return {P:{w,h,g},st:{at:s,got:fill(N),dead:false}};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    let h=bg(P.w,P.h);
+    P.g.forEach((v,i)=>{
+      const x=i%P.w,y=Math.floor(i/P.w),c=`<g transform="translate(${x*100+50} ${y*100+50})">`;
+      h+=v===1?T(x,y,'lt'):T(x,y,'dk');
+      if(v===2)h+=c+MINE+'</g>';if(v===3&&!st.got[i])h+=c+GEM+'</g>';
+      if(v===4)h+=`<circle cx="${x*100+50}" cy="${y*100+50}" r="32" fill="none" style="stroke:var(--muted);stroke-width:7"/>`;
+    });
+    return h+G('b',st.at%P.w*100+50,Math.floor(st.at/P.w)*100+50,`<circle r="27" style="fill:${st.dead?'var(--bad)':'var(--p1)'};stroke:var(--dark);stroke-width:5"/><circle cx="-9" cy="-9" r="7" fill="#fff" opacity=".8"/>`);
+  },
+  info:(P,st)=>`${P.g.filter((v,i)=>v===3&&!st.got[i]).length} gems left`,
+  arrow:go,
+  tap(P,st,x,y){const a=Math.atan2(y-Math.floor(st.at/P.w)*100-50,x-st.at%P.w*100-50),d=D8[(Math.round(a/(Math.PI/4))+10)%8];if(PZ.at(P,x,y)!==st.at)go(P,st,...d)},
+  pad:()=>[['q','↖',7],['w','↑',0],['e','↗',1],['a','←',6],['d','→',2],['z','↙',5],['s','↓',4],['c','↘',3]].map(([k,h,d])=>({k,h,label:'Slide '+h})),
+  key(P,st,ui,k){const d={q:7,w:0,e:1,a:6,d:2,z:5,s:4,c:3}[k];if(d!=null)go(P,st,...D8[d])},
+  won:(P,st)=>!st.dead&&P.g.every((v,i)=>v!==3||st.got[i]),
+  lost:(P,st)=>st.dead?'The ball hit a mine.':null,
+  hero:()=>({P:{w:3,h:3,g:[3,0,1,4,0,3,2,3,0]},st:{at:3,got:fill(9),dead:false}})
+});
+}
+</script>
+</body>
+</html>

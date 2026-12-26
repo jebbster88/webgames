@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: a small toy to roll about.
+   PICTURE: the cube seen from above, opened out so you see the top and all four sides. */
+{
+const {rnd,shuffle,range,fill,T,bg,G}=PZ;
+/* faces of the cube: 0 top, 1 bottom, 2 north, 3 east, 4 south, 5 west */
+function roll(P,st,dx,dy){
+  const x=st.at%P.w+dx,y=Math.floor(st.at/P.w)+dy;if(x<0||y<0||x>=P.w||y>=P.h)return;
+  const [t,b,n,e,s,w]=st.f;
+  st.f=dx>0?[w,e,n,t,s,b]:dx<0?[e,w,n,b,s,t]:dy>0?[n,s,b,e,t,w]:[s,n,t,e,b,w];
+  st.at=y*P.w+x;const c=st.b[st.at];st.b[st.at]=st.f[1];st.f[1]=c;
+}
+Puzzle({
+  id:'cube',name:'Cube',moves:true,done:'All blue!',
+  intro:'Roll the cube around the board. When it lands on a blue square, the blue sticks to the bottom of the cube. But when a blue side lands on an empty square, the blue goes back to the board. Get blue on all six sides. Swipe, tap next to the cube, or use the arrow keys.',
+  levels:[{n:'Small',s:'4 × 4',w:4,h:4},{n:'Medium',s:'5 × 5',w:5,h:5},{n:'Big',s:'6 × 6',w:6,h:6}],
+  make(L){const c=shuffle(range(L.w*L.h)),b=fill(L.w*L.h);for(const i of c.slice(0,6))b[i]=1;return {P:{w:L.w,h:L.h},st:{at:c[6],b,f:fill(6)}}},
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    let h=bg(P.w,P.h);
+    st.b.forEach((v,i)=>{h+=T(i%P.w,Math.floor(i/P.w),'',v?'fill:var(--p2)':'')});
+    const c=k=>`style="fill:${st.f[k]?'var(--p2)':'var(--stock)'};stroke:var(--dark);stroke-width:4;stroke-linejoin:round"`;
+    return h+G('c',st.at%P.w*100,Math.floor(st.at/P.w)*100,`<path d="M4 4H96L74 26H26Z" ${c(2)}/><path d="M96 4V96L74 74V26Z" ${c(3)}/><path d="M96 96H4L26 74H74Z" ${c(4)}/><path d="M4 96V4L26 26V74Z" ${c(5)}/><rect x="26" y="26" width="48" height="48" ${c(0)}/>`);
+  },
+  info:(P,st)=>`${st.f.filter(v=>v).length} of 6 sides are blue`,
+  arrow:roll,
+  tap(P,st,x,y){const dx=x/100-.5-st.at%P.w,dy=y/100-.5-Math.floor(st.at/P.w);if(Math.max(Math.abs(dx),Math.abs(dy))<.5)return;if(Math.abs(dx)>Math.abs(dy))roll(P,st,Math.sign(dx),0);else roll(P,st,0,Math.sign(dy))},
+  won:(P,st)=>st.f.every(v=>v),
+  hero:()=>({P:{w:3,h:3},st:{at:4,b:[0,1,0,0,0,1,1,0,0],f:[1,0,0,1,1,0]}})
+});
+}
+</script>
+</body>
+</html>

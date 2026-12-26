@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridges</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: breezy, a map of small islands.
+   PICTURE: round islands with numbers, single and double bridges between them. */
+{
+const {rnd,shuffle,range,fill,pick,D4,X,L,O,bg}=PZ;
+const XY=(P,i)=>[i%P.w*100+50,Math.floor(i/P.w)*100+50];
+/* every pair of islands that could have a bridge: in line, with no island between */
+function pairs(w,h,isl){
+  const S=new Set(isl),e=[];
+  for(const i of isl){
+    const x=i%w,y=Math.floor(i/w);
+    for(let X=x+1;X<w;X++)if(S.has(y*w+X)){e.push([i,y*w+X]);break}
+    for(let Y=y+1;Y<h;Y++)if(S.has(Y*w+x)){e.push([i,Y*w+x]);break}
+  }
+  return e;
+}
+const flat=e=>e[1]-e[0]<1e9&&Math.floor(e[0]/W)===Math.floor(e[1]/W);let W=1;
+function crosses(w,a,b){
+  W=w;if(flat(a)===flat(b))return false;const [p,q]=flat(a)?[a,b]:[b,a];
+  const y=Math.floor(p[0]/w),x=q[0]%w;return x>p[0]%w&&x<p[1]%w&&y>Math.floor(q[0]/w)&&y<Math.floor(q[1]/w);
+}
+const comps=(P,has)=>{const d=PZ.dsu(P.w*P.h);P.e.forEach((e,k)=>{if(has(k))d.join(e[0],e[1])});return d};
+function build(P){return S=>{
+  const a=S.vs(P.e.length),b=S.vs(P.e.length);
+  P.e.forEach((e,k)=>{S.clause([b[k]^1,a[k]]);P.e.forEach((f,m)=>{if(m>k&&crosses(P.w,e,f))S.clause([a[k]^1,a[m]^1])})});
+  P.isl.forEach((i,n)=>S.exactly(P.e.flatMap((e,k)=>e.includes(i)?[a[k],b[k]]:[]),P.num[n]));
+  return {main:[...a,...b]};
+}}
+function tryMake(L){
+  const {w,h}=L,isl=[rnd(w*h)],used=new Map([[isl[0],'i']]),br=[];
+  const target=Math.round(w*h*L.d);
+  for(let t=0;t<2000&&isl.length<target;t++){
+    const i=pick(isl),[dx,dy]=pick(D4),len=2+rnd(Math.max(2,Math.floor(w/2)-1));let x=i%w,y=Math.floor(i/w),ok=true;const way=[];
+    for(let k=1;k<=len&&ok;k++){x+=dx;y+=dy;if(x<0||y<0||x>=w||y>=h||used.has(y*w+x))ok=false;else way.push(y*w+x)}
+    if(!ok)continue;const j=way.pop();
+    if(PZ.nb(j,w,h).some(q=>used.get(q)==='i'))continue;
+    way.forEach(q=>used.set(q,'b'));used.set(j,'i');isl.push(j);br.push([Math.min(i,j),Math.max(i,j),1+rnd(2)]);
+  }
+  if(isl.length<target*.8)return null;
+  isl.sort((a,b)=>a-b);const e=pairs(w,h,isl),n=e.map(p=>(br.find(b=>b[0]===p[0]&&b[1]===p[1])||[0,0,0])[2]);
+  e.forEach((p,k)=>{if(!n[k]&&rnd(3)===0&&!e.some((q,m)=>n[m]&&crosses(w,p,q)))n[k]=1+rnd(2)});
+  return {P:{w,h,isl,e,num:isl.map(i=>e.reduce((s,p,k)=>s+(p.includes(i)?n[k]:0),0))},n};
+}
+const total=(P,st,i)=>P.e.reduce((s,e,k)=>s+(e.includes(i)?st.n[k]:0),0);
+const blocked=(P,st,k)=>P.e.some((f,m)=>st.n[m]&&m!==k&&crosses(P.w,P.e[k],f));
+const step=(P,st,k,alt)=>{if(!st.n[k]&&blocked(P,st,k))return;st.n[k]=(st.n[k]+(alt?2:1))%3};
+Puzzle({
+  id:'bridges',name:'Bridges',alt:true,
+  intro:'Join all the islands so you can walk from any island to any other. The number on an island is how many bridges touch it. Bridges go straight across or straight up and down. They cannot cross. There can be one or two bridges between two islands. Drag from an island, or tap the water between two islands.',
+  levels:[{n:'Easy',s:'7 × 7',w:7,h:7,d:.2,depth:0},{n:'Medium',s:'7 × 9',w:7,h:9,d:.24,depth:1},{n:'Hard',s:'9 × 11',w:9,h:11,d:.24},{n:'Huge',s:'11 × 14',w:11,h:14,d:.22}],
+  make(L){
+    for(;;){
+      const m=tryMake(L);if(!m)continue;const {P,n}=m;
+      if(L.depth!=null&&!deducible(P,L.depth))continue;
+      const r=Logic.make({build:build(P),sol:[...n.map(v=>v>0),...n.map(v=>v>1)],lazy:is=>{
+        const d=comps(P,k=>is((k+2)*2)),R=[...new Set(P.isl.map(d.f))];if(R.length<2)return [];
+        return R.map(r=>P.e.flatMap((e,k)=>(d.f(e[0])===r)!==(d.f(e[1])===r)?[(k+2)*2]:[]));
+      }});
+      if(r.keep)return {P,st:{n:fill(P.e.length)},sol:{n}};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    let h=bg(P.w,P.h);
+    P.e.forEach((e,k)=>{
+      const v=st.n[k];if(!v)return;const [a,b]=XY(P,e[0]),[c,d]=XY(P,e[1]),o=v>1?11:0,f=b===d;
+      for(const s of v>1?[-o,o]:[0])h+=L(a+(f?0:s),b+(f?s:0),c+(f?0:s),d+(f?s:0),'ac','stroke-width:9');
+    });
+    P.isl.forEach((i,n)=>{const [x,y]=XY(P,i),t=total(P,st,i),v=P.num[n];
+      h+=`<circle cx="${x}" cy="${y}" r="37" style="fill:${t===v?'var(--board2)':t>v?'var(--bad)':'var(--stock)'};stroke:${t===v?'var(--acc)':'none'};stroke-width:6"/>`+X(x,y,v,46,t===v?'':'k')});
+    return h;
+  },
+  info(P,st){const n=P.isl.filter((i,k)=>total(P,st,i)===P.num[k]).length;return n===P.isl.length&&!this.won(P,st)?'Every number is right, but the islands are not all joined.':`${n} of ${P.isl.length} islands finished`},
+  down(P,st,x,y,alt,ui){
+    const i=PZ.at(P,x,y);if(!P.isl.includes(i))return false;ui.drag=[i,x,y,alt];return true;
+  },
+  move(){},
+  up(P,st,x,y,ui){
+    const [i,a,b,alt]=ui.drag;ui.drag=null;const dx=x-a,dy=y-b;if(Math.hypot(dx,dy)<35)return;
+    const f=Math.abs(dx)>Math.abs(dy);W=P.w;
+    const k=P.e.findIndex(e=>flat(e)===f&&e[(f?dx:dy)>0?0:1]===i);if(k>=0)step(P,st,k,alt);
+  },
+  tap(P,st,x,y,alt){
+    let best=60,k=-1;W=P.w;
+    P.e.forEach((e,m)=>{const [a,b]=XY(P,e[0]),[c,d]=XY(P,e[1]),f=flat(e);
+      const q=f?(x>a&&x<c?Math.abs(y-b):99):(y>b&&y<d?Math.abs(x-a):99);if(q-(st.n[m]?25:0)<best){best=q-(st.n[m]?25:0);k=m}});
+    if(k>=0)step(P,st,k,alt);
+  },
+  won(P,st){return P.isl.every((i,k)=>total(P,st,i)===P.num[k])&&(d=>new Set(P.isl.map(d.f)).size===1)(comps(P,k=>st.n[k]))},
+  hero(){
+    const P={w:5,h:5,isl:[0,2,4,10,14,20,22,24]};P.e=pairs(5,5,P.isl);
+    const n={'0,2':1,'2,4':2,'0,10':2,'4,14':1,'10,20':1,'14,24':2,'20,22':2,'2,22':1},st={n:P.e.map(e=>n[''+e]||0)};P.num=P.isl.map(i=>total(P,st,i));return {P,st};
+  }
+});
+function deducible(P,depth){const S=new Logic(),b=build(P)(S);return S.deduce([],b.main,depth)}
+}
+</script>
+</body>
+</html>

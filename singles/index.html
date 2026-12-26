@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Singles</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: brisk, tidying up a list.
+   PICTURE: light tiles with numbers; the ones you take out go dark. */
+{
+const {rnd,shuffle,range,fill,nb,pick,T,X,bg}=PZ;
+const parts=(P,dark)=>PZ.groups(P.w,P.h,()=>true,i=>!dark(i)).g;
+const build=P=>S=>{
+  const N=P.w*P.h,b=S.vs(N);
+  for(let i=0;i<N;i++)for(const j of nb(i,P.w,P.h))if(j>i)S.clause([b[i]^1,b[j]^1]);
+  for(const l of PZ.lines(P.w,P.h))for(let v=1;v<=P.w;v++){const c=l.filter(i=>P.c[i]===v);if(c.length>1)S.card(c.map(i=>b[i]^1),0,1)}
+  return {main:b};
+};
+const lone=P=>{const s=new Set();for(const l of PZ.lines(P.w,P.h))for(const i of l)if(l.some(j=>j!==i&&P.c[j]===P.c[i]))s.add(i);return s};
+Puzzle({
+  id:'singles',name:'Singles',cells:true,...PZ.paint((v,alt)=>(v+(alt?2:1))%3),
+  intro:'Shade some squares dark so that no number is left twice in any row or column. Two dark squares may not touch at a side. All the light squares must stay joined together. Tap once for dark, and twice for a ring that means "keep this one".',
+  levels:[{n:'Easy',s:'5 × 5',w:5,h:5,depth:0},{n:'Medium',s:'7 × 7',w:7,h:7,depth:1},{n:'Hard',s:'8 × 8',w:8,h:8},{n:'Huge',s:'10 × 10',w:10,h:10}],
+  make(L){
+    const {w,h}=L,N=w*h,lit=i=>(i+2)*2;
+    for(;;){
+      const P={w,h,c:PZ.latin(w)},d=fill(N);let left=Math.floor(N*(.2+Math.random()*.08));
+      for(const i of shuffle(range(N))){if(!left)break;if(nb(i,w,h).some(j=>d[j]))continue;d[i]=1;if(parts(P,j=>d[j]).length>1)d[i]=0;else left--}
+      /* a dark square gets a number that is already in its row or column */
+      const mask=i=>{const o=range(N).filter(j=>!d[j]&&(j%w===i%w||Math.floor(j/w)===Math.floor(i/w)));P.c[i]=P.c[pick(o)]};
+      range(N).filter(i=>d[i]).forEach(mask);
+      for(let t=0;t<40;t++){
+        const r=Logic.make({build:build(P),sol:d.map(v=>!!v),lazy:is=>{
+          const g=parts(P,i=>is(lit(i)));return g.length<2?[]:g.map(c=>[...new Set(c.flatMap(i=>nb(i,w,h)).filter(i=>is(lit(i))))].map(i=>lit(i)^1));
+        }});
+        if(r.keep){
+          if(L.depth!=null){const S=new Logic(),b=build(P)(S);if(!S.deduce([],b.main,L.depth)&&t>=0&&rnd(12))break}
+          return {P,st:{c:fill(N)},sol:{c:d.map(v=>v?1:0)}};
+        }
+        if(!r.alt)break;
+        const x=range(N).filter(i=>d[i]&&!r.alt[i]);if(!x.length)break;mask(pick(x));
+      }
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const dark=i=>st.c[i]===1,bad=new Set();st.c.forEach((v,i)=>{if(v===1&&nb(i,P.w,P.h).some(dark))bad.add(i)});
+    /* a number is wrong if the same number has a ring in its row or column */
+    const twice=new Set();for(const l of PZ.lines(P.w,P.h))for(const i of l)if(!dark(i)&&l.some(j=>j!==i&&P.c[j]===P.c[i]&&!dark(j)&&(st.c[j]===2||st.c[i]===2)))twice.add(i);
+    return bg(P.w,P.h)+st.c.map((v,i)=>{const x=i%P.w*100+50,y=Math.floor(i/P.w)*100+50;
+      return T(i%P.w,Math.floor(i/P.w),(v===1?'dk':'lt')+(bad.has(i)||twice.has(i)?' bd':''),v===1&&!bad.has(i)?'fill:var(--hole)':'')+(v===2?`<circle cx="${x}" cy="${y}" r="37" fill="none" style="stroke:var(--dark);stroke-width:5;opacity:.5"/>`:'')+X(x,y,P.c[i],P.c[i]>9?46:54,v===1?'mu':'k')}).join('');
+  },
+  info(P,st){
+    const dark=i=>st.c[i]===1;let n=0;for(const l of PZ.lines(P.w,P.h)){const s=new Set();for(const i of l)if(!dark(i)){if(s.has(P.c[i]))n++;s.add(P.c[i])}}
+    return parts(P,dark).length>1?'The light squares are cut into separate parts.':n?`${n} repeated number${n>1?'s':''} left`:'No repeats left. Check that no dark squares touch.';
+  },
+  won(P,st){const dark=i=>st.c[i]===1;return parts(P,dark).length===1&&st.c.every((v,i)=>v!==1||!nb(i,P.w,P.h).some(dark))&&PZ.lines(P.w,P.h).every(l=>{const v=l.filter(i=>!dark(i)).map(i=>P.c[i]);return new Set(v).size===v.length})},
+  hero:()=>({P:{w:3,h:3,c:[2,2,1,3,1,3,1,2,2]},st:{c:[0,1,0,1,0,2,0,0,1]}})
+});
+}
+</script>
+</body>
+</html>

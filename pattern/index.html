@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pattern</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: a picture that comes out of the numbers.
+   PICTURE: a clean grid with numbers at the top and the left; bright filled squares. */
+{
+const {rnd,range,fill,nb,T,bg}=PZ;
+const runs=c=>{const o=[];let n=0;for(const v of [...c,2]){if(v===1)n++;else if(n){o.push(n);n=0}}return o};
+/* what must be true in one line: tries all ways to fit the runs. Returns null if none fits. */
+function line(c,r){
+  const n=c.length,k=r.length,mk=(c,r)=>{ /* f[i][j]: the first i squares can hold the first j runs */
+    const f=range(n+1).map(()=>fill(k+1,false));f[0][0]=true;
+    for(let i=1;i<=n;i++)for(let j=0;j<=k;j++){
+      if(c[i-1]!==1&&f[i-1][j])f[i][j]=true;
+      if(j&&!f[i][j]){const L=r[j-1];if(L<=i&&c.slice(i-L,i).every(v=>v!==2)&&(i===L?j===1:c[i-L-1]!==1&&f[i-L-1][j-1]))f[i][j]=true}
+    }return f};
+  const f=mk(c,r),b=mk(c.slice().reverse(),r.slice().reverse());if(!f[n][k])return null;
+  const one=fill(n,false),two=fill(n,false);
+  for(let i=0;i<n;i++)if(c[i]!==1)for(let j=0;j<=k;j++)if(f[i][j]&&b[n-1-i][k-j])two[i]=true;
+  for(let j=1;j<=k;j++){const L=r[j-1];for(let s=0;s+L<=n;s++)if(c.slice(s,s+L).every(v=>v!==2)&&(s===0?j===1:c[s-1]!==1&&f[s-1][j-1])&&(s+L===n?j===k:c[s+L]!==1&&b[n-s-L-1][k-j]))for(let i=s;i<s+L;i++)one[i]=true}
+  return c.map((v,i)=>one[i]&&two[i]?0:one[i]?1:2);
+}
+function solve(w,h,R,C){
+  const g=fill(w*h);for(let more=true;more;){more=false;
+    PZ.lines(w,h).forEach((l,k)=>{const o=line(l.map(i=>g[i]),k<h?R[k]:C[k-h]);l.forEach((i,q)=>{if(o[q]&&!g[i]){g[i]=o[q];more=true}})})}
+  return g;
+}
+const brush=PZ.paint((v,alt)=>(v+(alt?2:1))%3);
+Puzzle({
+  id:'pattern',name:'Pattern',cells:true,...brush,
+  intro:'Fill squares to match the numbers. The numbers beside a row or above a column are the lengths of its runs of filled squares, in order. There is at least one clear square between two runs. Tap once to fill, and twice for a dot that means "clear". Drag to paint many squares.',
+  levels:[{n:'Small',s:'5 × 5',w:5,h:5},{n:'Medium',s:'10 × 10',w:10,h:10},{n:'Big',s:'12 × 15',w:12,h:15},{n:'Huge',s:'15 × 20',w:15,h:20}],
+  make({w,h}){
+    const N=w*h;
+    for(;;){
+      /* random noise, smoothed so that the filled squares make lumps */
+      let v=range(N).map(()=>Math.random());for(let k=0;k<1;k++)v=v.map((q,i)=>{const o=nb(i,w,h,true);return (q*1.6+o.reduce((a,j)=>a+v[j],0))/(o.length+1.6)});
+      const cut=v.slice().sort((a,b)=>a-b)[Math.floor(N*.46)],c=v.map(q=>q>=cut?1:2),L=PZ.lines(w,h);
+      for(let t=0;t<40;t++){
+        const a=L.map(l=>runs(l.map(i=>c[i]))),R=a.slice(0,h),C=a.slice(h);
+        if(a.some(r=>!r.length)){const e=L[a.findIndex(r=>!r.length)];c[e[rnd(e.length)]]=1;continue}
+        const g=solve(w,h,R,C),un=range(N).filter(i=>!g[i]);if(!un.length)return {P:{w,h,R,C},st:{c:fill(N)},sol:{c}};
+        /* some squares cannot be worked out: change one of them and try again */
+        const i=PZ.pick(un);c[i]=3-c[i];
+      }
+    }
+  },
+  side:P=>[Math.max(...P.R.map(r=>r.length))*44+16,Math.max(...P.C.map(r=>r.length))*54+10],
+  view(P){const [a,b]=this.side(P);return [-a,-b,P.w*100+a+10,P.h*100+b+10]},
+  draw(P,st){
+    let h=bg(P.w,P.h);const L=PZ.lines(P.w,P.h);
+    st.c.forEach((v,i)=>{const x=i%P.w,y=Math.floor(i/P.w);h+=T(x,y,v===1?'lt':v===2?'dk':'')+(v===2?PZ.O(x*100+50,y*100+50,7,'mu'):'')});
+    for(let x=5;x<P.w;x+=5)h+=PZ.L(x*100,0,x*100,P.h*100,'','stroke-width:5;opacity:.45');
+    for(let y=5;y<P.h;y+=5)h+=PZ.L(0,y*100,P.w*100,y*100,'','stroke-width:5;opacity:.45');
+    L.forEach((l,k)=>{
+      const row=k<P.h,r=row?P.R[k]:P.C[k-P.h],c=l.map(i=>st.c[i]),done=''+runs(c)===''+r,bad=!done&&!line(c,r),cls=bad?'bd':done?'mu':'';
+      r.forEach((v,j)=>{const q=r.length-1-j;h+=row?PZ.X(-34-q*44,k*100+50,v,44,cls):PZ.X((k-P.h)*100+50,-34-q*54,v,44,cls)});
+    });
+    return h;
+  },
+  info(P,st){const n=PZ.lines(P.w,P.h).filter((l,k)=>''+runs(l.map(i=>st.c[i]))===''+(k<P.h?P.R[k]:P.C[k-P.h])).length;return `${n} of ${P.w+P.h} rows and columns match`},
+  won:(P,st)=>PZ.lines(P.w,P.h).every((l,k)=>''+runs(l.map(i=>st.c[i]))===''+(k<P.h?P.R[k]:P.C[k-P.h])),
+  hero(){const c=[2,1,2,1,2,1,1,1,1,1,1,1,1,1,1,2,1,1,1,2,2,2,1,2,2],a=PZ.lines(5,5).map(l=>runs(l.map(i=>c[i])));return {P:{w:5,h:5,R:a.slice(0,5),C:a.slice(5)},st:{c}}}
+});
+}
+</script>
+</body>
+</html>

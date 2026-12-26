@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flip</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: quick, a panel of lamps.
+   PICTURE: tiles that are dark or lit; the small pattern on each tile shows which tiles it flips. */
+{
+const {rnd,shuffle,range,fill,nb,T,bg}=PZ;
+const hit=(P,st,i)=>{for(const j of P.m[i])st.c[j]^=1};
+Puzzle({
+  id:'flip',name:'Flip',moves:true,cells:true,done:'All lit!',
+  intro:'Light up the whole board. When you tap a tile, it flips a group of tiles from dark to light or from light to dark. The small pattern on each tile shows the group. The square with a ring is the tile itself.',
+  levels:[{n:'Crosses',s:'3 × 3',w:3,h:3},{n:'Crosses',s:'4 × 4',w:4,h:4},{n:'Crosses',s:'5 × 5',w:5,h:5},{n:'Mixed',s:'3 × 3',w:3,h:3,r:1},{n:'Mixed',s:'4 × 4',w:4,h:4,r:1},{n:'Mixed',s:'5 × 5',w:5,h:5,r:1}],
+  make(L){
+    const {w,h}=L,N=w*h,m=range(N).map(i=>L.r?[i,...shuffle(nb(i,w,h,true)).slice(0,1+rnd(4))]:[i,...nb(i,w,h)]),P={w,h,m},st={c:fill(N,1)};
+    do{st.c.fill(1);for(const i of range(N))if(rnd(2))hit(P,st,i)}while(st.c.filter(v=>!v).length<Math.max(3,N/4));
+    return {P,st};
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    return bg(P.w,P.h)+st.c.map((v,i)=>{
+      const x=i%P.w,y=Math.floor(i/P.w);let h=T(x,y,v?'lt':'');
+      for(const j of P.m[i]){const a=j%P.w-x,b=Math.floor(j/P.w)-y;h+=`<rect x="${x*100+41+a*20}" y="${y*100+41+b*20}" width="18" height="18" rx="4" style="${a||b?`fill:${v?'var(--dark)':'var(--muted)'}`:`fill:none;stroke-width:5;stroke:${v?'var(--dark)':'var(--muted)'}`};opacity:.6"/>`}
+      return h;
+    }).join('');
+  },
+  info:(P,st)=>`${st.c.filter(v=>v).length} of ${st.c.length} tiles lit`,
+  tap(P,st,x,y){const i=PZ.at(P,x,y);if(i>=0)hit(P,st,i)},
+  won:(P,st)=>st.c.every(v=>v),
+  hero:()=>({P:{w:3,h:3,m:range(9).map(i=>[i,...nb(i,3,3)])},st:{c:[1,0,1,1,1,0,0,1,1]}})
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pearl</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: elegant, threading a necklace.
+   PICTURE: black and white pearls on a dark grid; one bright thread. */
+{
+const {range,fill,L,O,T,bg}=PZ;
+/* the four links of a square: up, right, down, left. -1 where there is none. */
+const arms=(P,E,i)=>{const x=i%P.w,y=Math.floor(i/P.w);return [y?E.id(i,i-P.w):-1,x<P.w-1?E.id(i,i+1):-1,y<P.h-1?E.id(i,i+P.w):-1,x?E.id(i,i-1):-1]};
+const stepTo=(P,i,k)=>i+[-P.w,1,P.w,-1][k];
+/* what pearl fits a square of a finished loop: 1 black, 2 white, 0 none */
+function kind(P,E,on,i){
+  const a=arms(P,E,i),u=range(4).filter(k=>a[k]>=0&&on(a[k]));if(u.length!==2)return 0;
+  const straight=j=>{const b=arms(P,E,j);const q=range(4).filter(k=>b[k]>=0&&on(b[k]));return q.length===2&&(q[1]-q[0])===2};
+  const s=u.map(k=>straight(stepTo(P,i,k)));
+  return u[1]-u[0]===2?(s[0]&&s[1]?0:2):(s[0]&&s[1]?1:0);
+}
+const build=P=>S=>{
+  const E=PZ.edges(P.w,P.h),e=S.vs(E.n),g=[],lit=k=>k<0?S.F:e[k];S.clause(e);
+  for(let i=0;i<P.w*P.h;i++){const l=E.of(i).map(k=>e[k]);S.card(l,0,2);for(const x of l)S.clause([x^1,...l.filter(y=>y!==x)])}
+  P.c.forEach((v,i)=>{
+    if(!v)return;const q=S.v();g.push(q);const a=arms(P,E,i),l=a.map(lit),far=range(4).map(k=>a[k]<0?S.F:lit(arms(P,E,stepTo(P,i,k))[k]));
+    if(v===1){for(const [p,r] of [[0,2],[1,3]]){S.clause([l[p],l[r]],q);S.clause([l[p]^1,l[r]^1],q)}for(let k=0;k<4;k++)S.clause([l[k]^1,far[k]],q)}
+    else{for(const [p,r] of [[0,2],[1,3]]){S.clause([l[p]^1,l[r]],q);S.clause([l[p],l[r]^1],q);S.clause([l[p]^1,far[p]^1,far[r]^1],q)}S.clause([l[0],l[1]],q);S.clause([l[0]^1,l[1]^1],q)}
+  });
+  return {main:e,g};
+};
+function loops(P,E,on){const {id,g}=PZ.groups(P.w,P.h,(a,b)=>on(E.id(a,b)));return g.filter(c=>c.length>1).map(c=>range(E.n).filter(e=>on(e)&&id[E.ends(e)[0]]===id[c[0]]))}
+const pen=PZ.drawLinks();
+/* a pearl is wrong if its square is finished and does not follow the rule */
+const wrong=(P,E,st,i)=>{const on=e=>st.e[e]===1,a=arms(P,E,i),u=range(4).filter(k=>a[k]>=0&&on(a[k]));if(u.length>2)return true;if(u.length<2)return false;
+  if((u[1]-u[0]===2)!==(P.c[i]===2))return true;
+  const full=j=>E.of(j).filter(on).length===2;return u.every(k=>full(stepTo(P,i,k)))&&kind(P,E,on,i)!==P.c[i]};
+Puzzle({
+  id:'pearl',name:'Pearl',...pen,
+  intro:'Draw one closed loop that goes through every pearl. On a <b>black</b> pearl the loop turns, and it goes straight through the next square on both sides. On a <b>white</b> pearl the loop goes straight, but it turns in the next square on at least one side. Drag through the squares to draw or rub out. Tap between two squares for a line, then a cross.',
+  levels:[{n:'Easy',s:'6 × 6',w:6,h:6,b:.6},{n:'Medium',s:'8 × 8',w:8,h:8,b:.4},{n:'Hard',s:'8 × 10',w:8,h:10,b:.1},{n:'Huge',s:'10 × 10',w:10,h:10,b:.2}],
+  make(L){
+    const {w,h}=L,E=PZ.edges(w,h);
+    for(;;){
+      const s=PZ.blob(w-1,h-1,.62),e=fill(E.n);
+      s.forEach((v,i)=>{if(!v)return;const a=Math.floor(i/(w-1))*w+i%(w-1);for(const [p,q] of [[a,a+1],[a+w,a+w+1],[a,a+w],[a+1,a+w+1]])e[E.id(p,q)]^=1});
+      const P={w,h};P.c=range(w*h).map(i=>kind(P,E,k=>e[k],i));const at=range(w*h).filter(i=>P.c[i]);if(at.length<w*h/4.4)continue;
+      const lit=k=>(k+2)*2;
+      const r=Logic.make({build:build(P),sol:e.map(v=>!!v),back:L.b,effort:250,lazy:is=>{
+        const p=loops(P,E,k=>is(lit(k)));if(p.length<2)return [];
+        return p.map(l=>S=>{const z=S.v(),q=new Set(l);S.clause([z,...l.map(k=>lit(k)^1)]);S.card(range(E.n).filter(k=>!q.has(k)).map(lit),0,0,z)});
+      }});
+      if(!r.keep)continue;at.forEach((i,k)=>{if(!r.keep[k])P.c[i]=0});
+      return {P,st:{e:fill(E.n)},sol:{e}};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){
+    const E=PZ.edges(P.w,P.h);let h=bg(P.w,P.h);const deg=range(P.w*P.h).map(i=>E.of(i).filter(e=>st.e[e]===1).length);
+    for(let i=0;i<P.w*P.h;i++)h+=T(i%P.w,Math.floor(i/P.w));
+    P.c.forEach((v,i)=>{if(v)h+=`<circle cx="${i%P.w*100+50}" cy="${Math.floor(i/P.w)*100+50}" r="33" style="fill:${v===1?'#0a0c12':'#fff'};stroke:${wrong(P,E,st,i)?'var(--bad)':v===1?'var(--stock)':'#0a0c12'};stroke-width:${wrong(P,E,st,i)?10:6}"/>`});
+    const c=i=>[i%P.w*100+50,Math.floor(i/P.w)*100+50];
+    for(let e=0;e<E.n;e++){const [a,b]=E.ends(e);if(st.e[e]===1)h+=L(...c(a),...c(b),deg[a]>2||deg[b]>2?'bd':'ac','stroke-width:14');else if(st.e[e]===2)h+=PZ.cross((c(a)[0]+c(b)[0])/2,(c(a)[1]+c(b)[1])/2,9)}
+    return h;
+  },
+  info(P,st){const E=PZ.edges(P.w,P.h),on=e=>st.e[e]===1;return `${P.c.filter((v,i)=>v&&kind(P,E,on,i)===v).length} of ${P.c.filter(v=>v).length} pearls right`},
+  won(P,st){const E=PZ.edges(P.w,P.h),on=e=>st.e[e]===1;return range(P.w*P.h).every(i=>[0,2].includes(E.of(i).filter(on).length))&&loops(P,E,on).length===1&&P.c.every((v,i)=>!v||kind(P,E,on,i)===v)},
+  hero(){const P={w:4,h:4,c:fill(16)},E=PZ.edges(4,4),e=fill(E.n);const path=[0,1,2,3,7,11,10,9,13,12,8,4,0];for(let k=0;k<12;k++)e[E.id(path[k],path[k+1])]=1;for(const i of [0,3,2,11,9,4])P.c[i]=kind(P,E,k=>e[k],i);return {P,st:{e}}}
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signpost</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: a treasure trail.
+   PICTURE: tiles with arrows; joined tiles share a colour and count up. */
+{
+const {rnd,shuffle,range,fill,pick,X,O,L,bg,T}=PZ;
+const D8=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+const ahead=(P,i)=>{if(P.d[i]<0)return [];const [dx,dy]=D8[P.d[i]],o=[];let x=i%P.w+dx,y=Math.floor(i/P.w)+dy;while(x>=0&&y>=0&&x<P.w&&y<P.h){o.push(y*P.w+x);x+=dx;y+=dy}return o};
+const dirOf=(w,a,b)=>{const dx=b%w-a%w,dy=Math.floor(b/w)-Math.floor(a/w);return dx&&dy&&Math.abs(dx)!==Math.abs(dy)?-1:D8.findIndex(d=>d[0]===Math.sign(dx)&&d[1]===Math.sign(dy))};
+/* one random path through every square, always in one of the eight directions */
+function trail(w,h){
+  const N=w*h;for(;;){
+    const at=[0],used=new Set(at);
+    while(at.length<N){
+      const a=at[at.length-1],o=range(N).filter(b=>!used.has(b)&&dirOf(w,a,b)>=0&&(b!==N-1||at.length===N-1));if(!o.length)break;
+      /* go to a square that has few ways out, so that nothing gets left behind */
+      const ways=b=>range(N).filter(c=>!used.has(c)&&c!==b&&dirOf(w,b,c)>=0).length,s=o.map(b=>ways(b)+Math.random()*4),b=o[s.indexOf(Math.min(...s))];used.add(b);at.push(b);
+    }
+    if(at.length===N)return at;
+  }
+}
+const build=P=>S=>{
+  const N=P.w*P.h,s=new Map(),pre=range(N).map(()=>[]),pos=range(N).map(()=>S.vs(N));
+  for(let i=0;i<N;i++){const l=ahead(P,i).filter(j=>P.g[j]!==1).map(j=>{const v=S.v();s.set(i*N+j,v);pre[j].push(v);
+      for(let k=0;k<N;k++){S.clause([v^1,pos[i][k]^1,k+1<N?pos[j][k+1]:S.F]);S.clause([v^1,pos[j][k]^1,k?pos[i][k-1]:S.F])}return v});if(P.g[i]!==N)S.exactly(l,1)}
+  for(let i=0;i<N;i++){if(P.g[i]!==1)S.exactly(pre[i],1);S.exactly(pos[i],1);S.exactly(range(N).map(j=>pos[j][i]),1)}
+  const at=range(N).filter(i=>P.g[i]);
+  return {main:[...s.values()],keys:[...s.keys()],g:at.map(i=>{const q=S.v();S.clause([pos[i][P.g[i]-1]],q);return q})};
+};
+/* chains that the player has made: for each square its chain, its place, and the number it gets */
+function chains(P,st){
+  const N=P.w*P.h,pre=fill(N,-1);st.n.forEach((j,i)=>{if(j>=0)pre[j]=i});const num=fill(N),id=fill(N,-1),list=[],bad=new Set();
+  for(let i=0;i<N;i++)if(pre[i]<0){const c=[i];while(st.n[c[c.length-1]]>=0)c.push(st.n[c[c.length-1]]);c.forEach(j=>id[j]=list.length);list.push(c);
+    const k=c.findIndex(j=>P.g[j]);if(k>=0){const base=P.g[c[k]]-k;c.forEach((j,q)=>{num[j]=base+q;if(P.g[j]&&P.g[j]!==num[j]||num[j]<1||num[j]>N)bad.add(j)})}}
+  return {num,id,list,bad,pre};
+}
+function join(P,st,a,b){
+  if(a<0||b<0||a===b)return;if(!ahead(P,a).includes(b))return;
+  if(st.n[a]===b){st.n[a]=-1;return}
+  if(P.g[a]===P.w*P.h||P.g[b]===1)return;
+  let c=b;while(st.n[c]>=0)c=st.n[c];if(c===a)return; /* this would make a circle */
+  const o=st.n.indexOf(b);if(o>=0)st.n[o]=-1;st.n[a]=b;
+}
+Puzzle({
+  id:'signpost',name:'Signpost',
+  intro:'Join all the squares into one path from 1 to the last number. The next square is always somewhere along the arrow, near or far. Drag from a square to the next one, or tap one and then the other. Do it again to break the link. Squares that you join take letters, and then numbers when they meet a known number.',
+  levels:[{n:'Small',s:'4 × 4',w:4,h:4,b:.2},{n:'Medium',s:'5 × 5',w:5,h:5,b:.15},{n:'Hard',s:'6 × 6',w:6,h:6,b:.05},{n:'Huge',s:'6 × 8',w:6,h:8,b:.1}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    for(;;){
+      const t=trail(w,h),P={w,h,d:fill(N,-1),g:fill(N)},n=fill(N,-1);t.forEach((i,k)=>{P.g[i]=k+1;if(k<N-1){P.d[i]=dirOf(w,i,t[k+1]);n[i]=t[k+1]}});
+      const B=build(P),keys=B(new Logic()).keys,at=range(N);
+      /* 1 and the last number are always shown */
+      const r=Logic.make({build:B,sol:keys.map(k=>n[Math.floor(k/N)]===k%N),back:L.b,fixed:k=>P.g[at[k]]===1||P.g[at[k]]===N});
+      if(!r.keep)continue;P.g=P.g.map((v,i)=>r.keep[i]?v:0);
+      return {P,st:{n:fill(N,-1)},sol:{n}};
+    }
+  },
+  ui:()=>({sel:-1}),
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st,ui){
+    const {num,id,list,bad,pre}=chains(P,st),N=P.w*P.h,to=ui.sel>=0?ahead(P,ui.sel).filter(j=>P.g[j]!==1):[];let h=bg(P.w,P.h),c=0;
+    const tag=list.map(l=>l.length>1&&!num[l[0]]?String.fromCharCode(97+c++%26):'');
+    for(let i=0;i<N;i++){
+      const x=i%P.w,y=Math.floor(i/P.w),l=list[id[i]]||[],k=l.indexOf(i),s=i===ui.sel;
+      const f=s?'var(--acc)':bad.has(i)?'color-mix(in srgb,var(--board2) 40%,#d43c3c 60%)':l.length>1?`color-mix(in srgb,var(--board2) 55%,var(--p${id[i]%10}) 45%)`:'var(--board2)';
+      h+=T(x,y,'',`fill:${f}${to.includes(i)?';stroke:var(--acc);stroke-width:7':''}`);
+      const text=num[i]||P.g[i]?String(P.g[i]||num[i]):tag[id[i]]?tag[id[i]]+(k?`+${k}`:''):'';
+      if(text)h+=`<text class="x${P.g[i]?'':' th'}" x="${x*100+12}" y="${y*100+40}" font-size="${text.length>3?26:34}" style="text-anchor:start${s?';fill:var(--onacc)':''}">${text}</text>`;
+      if(P.d[i]>=0)h+=`<path transform="translate(${x*100+62} ${y*100+64}) rotate(${P.d[i]*45})" d="M0 24V-20M-15 -5L0 -22L15 -5" class="ln" style="stroke-width:9;opacity:${st.n[i]>=0?.35:1}${s?';stroke:var(--onacc)':''}"/>`;
+      else h+=`<path transform="translate(${x*100+62} ${y*100+62}) scale(.9)" d="M0 -24L7 -7L25 -7L11 4L16 22L0 11L-16 22L-11 4L-25 -7L-7 -7Z" style="fill:var(--p1)"/>`;
+      if(pre[i]<0&&P.g[i]!==1)h+=O(x*100+17,y*100+82,6,'mu');
+    }
+    if(ui.drag&&ui.sel>=0)h+=L(ui.sel%P.w*100+50,Math.floor(ui.sel/P.w)*100+50,...ui.drag,'ac','stroke-width:12;opacity:.8');
+    return h;
+  },
+  info:(P,st)=>`${st.n.filter(v=>v>=0).length} of ${P.w*P.h-1} links made`,
+  down(P,st,x,y,alt,ui){const i=PZ.at(P,x,y);if(i<0)return false;ui.was=ui.sel;ui.p0=i;ui.drag=null;if(ui.was<0||!ahead(P,ui.was).includes(i))ui.sel=i;return true},
+  move(P,st,x,y,ui){if(PZ.at(P,x,y)!==ui.p0||ui.drag){ui.sel=ui.p0;ui.drag=[x,y]}},
+  up(P,st,x,y,ui){
+    const i=PZ.at(P,x,y);
+    if(ui.drag){ui.drag=null;join(P,st,ui.p0,i);ui.sel=-1}
+    else if(ui.was===i)ui.sel=-1;
+    else if(ui.was>=0&&ahead(P,ui.was).includes(i)){join(P,st,ui.was,i);ui.sel=-1}
+  },
+  won(P,st){const {num,list,bad}=chains(P,st);return list.length===1&&!bad.size&&num[list[0][0]]===1},
+  hero:()=>({P:{w:3,h:3,d:[2,3,4,1,0,4,2,0,-1],g:[1,0,0,0,0,0,0,0,9]},st:{n:[1,5,-1,-1,-1,-1,7,4,-1]},ui:{sel:-1}})
+});
+}
+</script>
+</body>
+</html>

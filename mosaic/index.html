@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: easy to start, hard to stop.
+   PICTURE: a wall of small tiles that turn dark or bright around the numbers. */
+{
+const {range,fill,nb,T,X,bg}=PZ;
+const ring=(P,i)=>[i,...nb(i,P.w,P.h,true)];
+const build=P=>S=>{const x=S.vs(P.w*P.h);return {main:x,g:P.g.map((v,i)=>{const q=S.v();S.exactly(ring(P,i).map(j=>x[j]),v,q);return q})}};
+const brush=PZ.paint((v,alt)=>(v+(alt?2:1))%3);
+Puzzle({
+  id:'mosaic',name:'Mosaic',cells:true,...brush,
+  intro:'Decide for each square if it is filled or clear. A number says how many squares are filled in the block of nine around it. The square with the number counts too. Tap once to fill a square, and twice to mark it clear. Drag to paint many squares.',
+  levels:[{n:'Easy',s:'6 × 6',w:6,h:6,depth:0,back:.35},{n:'Medium',s:'8 × 8',w:8,h:8,depth:0,back:.1},{n:'Hard',s:'10 × 12',w:10,h:12,depth:0},{n:'Fiendish',s:'8 × 8',w:8,h:8,depth:1}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    for(;;){
+      const c=range(N).map(()=>Math.random()<.52?1:2),P={w,h};P.g=c.map((_,i)=>ring(P,i).filter(j=>c[j]===1).length);
+      const r=Logic.make({build:build(P),sol:c.map(v=>v===1),depth:L.depth,strict:true,back:L.back});if(!r||!r.keep)continue;
+      P.g=P.g.map((v,i)=>r.keep[i]?v:-1);return {P,st:{c:fill(N)},sol:{c}};
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st){return bg(P.w,P.h)+st.c.map((v,i)=>{
+    const x=i%P.w,y=Math.floor(i/P.w),k=P.g[i];let s=T(x,y,v===1?'ac':v===2?'dk':'');if(k<0)return s;
+    const r=ring(P,i),n=r.filter(j=>st.c[j]===1).length,o=r.filter(j=>!st.c[j]).length,bad=n>k||n+o<k;
+    return s+`<text class="x" x="${x*100+50}" y="${y*100+70}" font-size="56" style="fill:${bad?(v===1?'#7a0010':'var(--bad)'):v===1?'var(--onacc)':'var(--ink)'};opacity:${!o&&!bad?.4:1}">${k}</text>`;
+  }).join('')},
+  info:(P,st)=>`${st.c.filter(v=>v).length} of ${st.c.length} squares decided`,
+  won:(P,st)=>P.g.every((k,i)=>k<0||ring(P,i).filter(j=>st.c[j]===1).length===k)&&st.c.every(v=>v),
+  hero(){const P={w:3,h:3},c=[1,2,2,1,1,2,2,1,1];P.g=c.map((_,i)=>ring(P,i).filter(j=>c[j]===1).length);P.g[1]=P.g[3]=P.g[8]=P.g[5]=-1;return {P,st:{c}}}
+});
+}
+</script>
+</body>
+</html>

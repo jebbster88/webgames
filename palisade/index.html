@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palisade</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: outdoors, a day of fencing.
+   PICTURE: a green field; brown fences go up between the squares. */
+{
+const {range,fill,X,L,bg}=PZ;
+const rim=(P,i)=>4-PZ.nb(i,P.w,P.h).length;
+const build=P=>S=>{
+  const E=PZ.edges(P.w,P.h),e=S.vs(E.n),{w,h}=P;
+  /* round any inside corner there are 0, 2, 3 or 4 fences, never just 1 */
+  for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const a=y*w+x,q=[E.id(a,a+1),E.id(a+w,a+w+1),E.id(a,a+w),E.id(a+1,a+w+1)].map(k=>e[k]);for(const v of q)S.clause([v^1,...q.filter(u=>u!==v)])}
+  return {main:e,g:P.c.map((v,i)=>{const g=S.v();S.exactly(E.of(i).map(k=>e[k]),v-rim(P,i),g);return g})};
+};
+const areas=(P,on)=>{const E=PZ.edges(P.w,P.h);return PZ.groups(P.w,P.h,(a,b)=>!on(E.id(a,b)))};
+Puzzle({
+  id:'palisade',name:'Palisade',
+  intro:'Build fences to split the field into areas of equal size. The size is shown above the board. A number says how many of the four sides of its square have a fence. The outside edge counts as a fence. Tap between two squares to build or remove a fence.',
+  levels:[{n:'Easy',s:'5 × 5, areas of 5',w:5,h:5,k:5,b:.4},{n:'Medium',s:'6 × 6, areas of 6',w:6,h:6,k:6,b:.2},{n:'Hard',s:'6 × 8, areas of 6',w:6,h:8,k:6,b:0},{n:'Huge',s:'8 × 10, areas of 8',w:8,h:10,k:8,b:.05}],
+  make(L){
+    const {w,h,k}=L,E=PZ.edges(w,h),lit=e=>(e+2)*2;
+    for(;;){
+      const id=PZ.areas(w,h,k),e=range(E.n).map(q=>{const [a,b]=E.ends(q);return id[a]===id[b]?0:1}),P={w,h,k};
+      P.c=id.map((_,i)=>rim(P,i)+E.of(i).filter(q=>e[q]).length);
+      const r=Logic.make({build:build(P),sol:e.map(v=>!!v),back:L.b,lazy:is=>{
+        const out=[],G=areas(P,q=>is(lit(q)));
+        for(const c of G.g){
+          const S=new Set(c),par=new Map([[c[0],-1]]),ord=[c[0]];for(const i of ord)for(const q of E.of(i)){const j=E.ends(q).find(v=>v!==i);if(!par.has(j)&&!is(lit(q))){par.set(j,q);ord.push(j)}}
+          if(c.length>k)out.push(ord.slice(1,k+1).map(i=>lit(par.get(i))));
+          else if(c.length<k)out.push([...new Set(c.flatMap(i=>E.of(i)).filter(q=>E.ends(q).some(j=>!S.has(j))))].map(q=>lit(q)^1));
+          /* a fence with the same area on both sides is not allowed */
+          const up=i=>{const o=[];while(par.get(i)>=0){const q=par.get(i);o.push(q);i=E.ends(q).find(v=>v!==i)}return o};
+          for(const i of c)for(const q of E.of(i)){const [a,b]=E.ends(q);if(a===i&&S.has(b)&&is(lit(q))){const A=up(a),B=up(b);out.push([lit(q)^1,...A.filter(v=>!B.includes(v)),...B.filter(v=>!A.includes(v))].map((v,n)=>n?lit(v):v))}}
+        }
+        return out;
+      }});
+      if(!r.keep)continue;P.c=P.c.map((v,i)=>r.keep[i]?v:-1);
+      return {P,st:{e:fill(E.n)},sol:{e}};
+    }
+  },
+  view:P=>[-16,-16,P.w*100+32,P.h*100+32],
+  draw(P,st){
+    const E=PZ.edges(P.w,P.h),{id,g}=areas(P,q=>st.e[q]===1);let h='';
+    id.forEach((q,i)=>{h+=`<rect x="${i%P.w*100-1}" y="${Math.floor(i/P.w)*100-1}" width="102" height="102" style="fill:${g[q].length===P.k?'#3f8f4f':g[q].length<P.k?'color-mix(in srgb,#2f5d3a 50%,#d43c3c 50%)':'#2f5d3a'}"/>`});
+    for(let e=0;e<E.n;e++)if(!st.e[e])h+=L(...E.seg(e),'','stroke-width:3;stroke:rgba(255,255,255,.22);stroke-dasharray:1 11');
+    P.c.forEach((v,i)=>{if(v<0)return;const n=rim(P,i)+E.of(i).filter(q=>st.e[q]).length;h+=`<text class="x" x="${i%P.w*100+50}" y="${Math.floor(i/P.w)*100+69}" font-size="54" style="fill:${n>v?'#ffb3b3':'#fff'};opacity:${n===v?.55:1}">${v}</text>`});
+    for(let e=0;e<E.n;e++)if(st.e[e])h+=L(...E.seg(e),'','stroke-width:14;stroke:#d9a066');
+    return h+`<rect x="0" y="0" width="${P.w*100}" height="${P.h*100}" rx="6" fill="none" style="stroke:#d9a066;stroke-width:16"/>`;
+  },
+  info(P,st){return `Areas of ${P.k}. ${areas(P,q=>st.e[q]===1).g.filter(c=>c.length===P.k).length} of ${P.w*P.h/P.k} finished.`},
+  tap(P,st,x,y){const e=PZ.edges(P.w,P.h).near(x,y);if(e>=0)st.e[e]^=1},
+  won(P,st){
+    const E=PZ.edges(P.w,P.h),{id,g}=areas(P,q=>st.e[q]===1);
+    return g.every(c=>c.length===P.k)&&range(E.n).every(e=>!st.e[e]||id[E.ends(e)[0]]!==id[E.ends(e)[1]])&&P.c.every((v,i)=>v<0||rim(P,i)+E.of(i).filter(q=>st.e[q]).length===v);
+  },
+  hero(){const P={w:3,h:3,k:3},id=[0,0,1,0,2,1,2,2,1],E=PZ.edges(3,3),e=range(E.n).map(q=>{const [a,b]=E.ends(q);return id[a]===id[b]?0:1});P.c=id.map((_,i)=>rim(P,i)+E.of(i).filter(q=>e[q]).length);P.c[1]=P.c[5]=P.c[6]=-1;return {P,st:{e}}}
+});
+}
+</script>
+</body>
+</html>

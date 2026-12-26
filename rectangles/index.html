@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rectangles</title>
+<meta name="theme-color" content="#0b1020">
+<script src="../shared/theme.js"></script>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/puzzle.css">
+<script src="../shared/puzzle.js"></script>
+<script src="../shared/logic.js"></script>
+</head>
+<body>
+<script>
+/* VOICE: tidy, packing boxes on a shelf.
+   PICTURE: numbers on a grid; each box you draw becomes a coloured block. */
+{
+const {rnd,shuffle,range,fill,pick,X,T,L,bg}=PZ;
+const cells=(P,[x,y,w,h])=>range(w*h).map(k=>(y+Math.floor(k/w))*P.w+x+k%w);
+/* every rectangle that could go with the number at square i */
+function fits(P,i){
+  const n=P.c[i],x=i%P.w,y=Math.floor(i/P.w),o=[];
+  for(let w=1;w<=n;w++){if(n%w)continue;const h=n/w;if(w>P.w||h>P.h)continue;
+    for(let a=Math.max(0,x-w+1);a<=x&&a+w<=P.w;a++)for(let b=Math.max(0,y-h+1);b<=y&&b+h<=P.h;b++){const r=[a,b,w,h];if(cells(P,r).every(j=>j===i||!P.c[j]))o.push(r)}}
+  return o;
+}
+const build=P=>S=>{
+  const all=[],cov=range(P.w*P.h).map(()=>[]);
+  P.c.forEach((n,i)=>{if(!n)return;const l=fits(P,i).map(r=>{const v=S.v();all.push([v,r]);for(const j of cells(P,r))cov[j].push(v);return v});S.exactly(l,1)});
+  for(const c of cov)S.exactly(c,1);
+  return {main:all.map(a=>a[0]),all};
+};
+const good=(P,r)=>{const n=cells(P,r).filter(j=>P.c[j]);return n.length===1&&P.c[n[0]]===r[2]*r[3]};
+const over=(a,b)=>a[0]<b[0]+b[2]&&b[0]<a[0]+a[2]&&a[1]<b[1]+b[3]&&b[1]<a[1]+a[3];
+const span=(a,b,w)=>{const x=Math.min(a%w,b%w),y=Math.min(Math.floor(a/w),Math.floor(b/w));return [x,y,Math.abs(a%w-b%w)+1,Math.abs(Math.floor(a/w)-Math.floor(b/w))+1]};
+Puzzle({
+  id:'rectangles',name:'Rectangles',
+  intro:'Split the whole grid into rectangles and squares. Each one must have exactly one number in it, and that number is how many squares it covers. Drag from one corner to the other to draw a rectangle. Tap a rectangle to take it away.',
+  levels:[{n:'Easy',s:'6 × 6',w:6,h:6,m:6},{n:'Medium',s:'8 × 9',w:8,h:9,m:9},{n:'Hard',s:'10 × 12',w:10,h:12,m:12},{n:'Huge',s:'13 × 17',w:13,h:17,m:16}],
+  make(L){
+    const {w,h}=L,N=w*h;
+    for(;;){
+      const id=fill(N,-1),R=[];
+      for(let i=0;i<N;i++){
+        if(id[i]>=0)continue;const x=i%w,y=Math.floor(i/w),o=[];
+        for(let a=1;x+a<=w&&id[y*w+x+a-1]<0;a++)for(let b=1;y+b<=h&&a*b<=L.m;b++)if(a*b>1&&(a>1&&b>1||a*b<=5))o.push([x,y,a,b]);
+        const r=o.length?pick(rnd(3)?o.filter(q=>q[2]*q[3]>=3).concat(o):o):[x,y,1,1];for(const j of cells({w},r))id[j]=R.length;R.push(r);
+      }
+      if(R.filter(r=>r[2]*r[3]===1).length>w/4)continue;
+      const P={w,h,c:fill(N)},put=r=>{for(const j of cells(P,r))P.c[j]=0;P.c[pick(cells(P,r))]=r[2]*r[3]};R.forEach(put);
+      for(let t=0;t<60;t++){
+        const S=new Logic(),b=build(P)(S),is=q=>R.some(r=>''+r===''+q);
+        const r=Logic.make({build:build(P),sol:b.all.map(a=>is(a[1]))});
+        if(r.keep)return {P,st:{r:[]},sol:{r:R}};
+        if(!r.alt)break;
+        /* another answer exists: move the number in one of the rectangles that differ */
+        const miss=b.all.filter((a,k)=>is(a[1])&&!r.alt[k]).map(a=>a[1]);put(pick(miss));
+      }
+    }
+  },
+  view:P=>[-10,-10,P.w*100+20,P.h*100+20],
+  draw(P,st,ui){
+    let h=bg(P.w,P.h);for(let i=0;i<P.w*P.h;i++)h+=T(i%P.w,Math.floor(i/P.w));
+    for(const r of st.r)h+=`<rect x="${r[0]*100+5}" y="${r[1]*100+5}" width="${r[2]*100-10}" height="${r[3]*100-10}" rx="16" style="fill:${good(P,r)?`color-mix(in srgb,var(--board2) 40%,var(--p${(r[0]*3+r[1]*7+r[2])%10}) 60%)`:'color-mix(in srgb,var(--board2) 70%,var(--muted) 30%)'};stroke:${good(P,r)?'var(--ink)':'var(--bad)'};stroke-width:6"/>`;
+    if(ui.drag){const r=span(...ui.drag,P.w);h+=`<rect x="${r[0]*100+5}" y="${r[1]*100+5}" width="${r[2]*100-10}" height="${r[3]*100-10}" rx="16" style="fill:var(--acc);fill-opacity:.35;stroke:var(--acc);stroke-width:8"/>`}
+    P.c.forEach((v,i)=>{if(v)h+=X(i%P.w*100+50,Math.floor(i/P.w)*100+50,v,v>9?48:54)});
+    if(ui.drag){const r=span(...ui.drag,P.w);h+=`<circle cx="${(r[0]+r[2]/2)*100}" cy="${r[1]*100-2}" r="44" style="fill:var(--acc)"/>`+`<text class="x" x="${(r[0]+r[2]/2)*100}" y="${r[1]*100+15}" font-size="50" style="fill:var(--onacc)">${r[2]*r[3]}</text>`}
+    return h;
+  },
+  info:(P,st)=>`${st.r.filter(r=>good(P,r)).length} of ${P.c.filter(v=>v).length} rectangles right`,
+  down(P,st,x,y,alt,ui){const i=PZ.at(P,x,y);if(i<0)return false;ui.drag=[i,i];return true},
+  move(P,st,x,y,ui){const i=PZ.at(P,Math.max(1,Math.min(P.w*100-1,x)),Math.max(1,Math.min(P.h*100-1,y)));ui.drag[1]=i},
+  up(P,st,x,y,ui){
+    const [a,b]=ui.drag,r=span(a,b,P.w);ui.drag=null;const hit=st.r.findIndex(q=>over(q,r));
+    if(a===b&&hit>=0){st.r.splice(hit,1);return}
+    st.r=st.r.filter(q=>!over(q,r));st.r.push(r);
+  },
+  won:(P,st)=>st.r.every(r=>good(P,r))&&st.r.reduce((s,r)=>s+r[2]*r[3],0)===P.w*P.h,
+  hero:()=>({P:{w:3,h:3,c:[0,0,3,4,0,0,0,2,0]},st:{r:[[0,0,2,2],[2,0,1,3],[0,2,2,1]]}})
+});
+}
+</script>
+</body>
+</html>
